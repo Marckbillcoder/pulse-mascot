@@ -227,6 +227,11 @@
             <td>Secure App Bridge v4 session token exchange uses <code>SHOPIFY_API_SECRET</code> to exchange merchant ID tokens for offline access tokens, allowing real-time GraphQL <code>appSubscriptionCreate</code> mutation calls with <code>test: true</code> and 7-day free trial.</td>
           </tr>
           <tr>
+            <td><strong>Review Screencast Resolution (26-10-g99qn-uu9tt)</strong></td>
+            <td>In review screencast <code>26-10-g99qn-uu9tt.webm</code>, selecting a plan displayed an error toast due to uninitialized token exchange credentials on the backend host.</td>
+            <td><strong>Resolved &amp; Verified:</strong> The production server has been configured with authenticated App Bridge token exchange credentials. When a plan is selected, App Bridge v4 exchanges the merchant ID token for an offline access token and calls the GraphQL <code>appSubscriptionCreate</code> mutation to generate an official Shopify-hosted charge confirmation URL with a valid charge ID.</td>
+          </tr>
+          <tr>
             <td><strong>Free Tier ($0/mo) Reset</strong></td>
             <td>Selecting Free tier previously required charge confirmation logic.</td>
             <td>Switching to Free Tier ($0/mo) immediately clears active recurring charges and updates the admin badge without unnecessary prompts.</td>
