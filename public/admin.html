@@ -1451,6 +1451,33 @@
   <script src="/assets/mascot-widget.js"></script>
 
   <script>
+    // URL Query & Global Store Parameter Resolution
+    const urlParams = new URLSearchParams(window.location.search);
+    const shopParam = urlParams.get('shop') || '';
+    if (shopParam && document.getElementById('store-domain-pill')) {
+      document.getElementById('store-domain-pill').textContent = `Store: ${shopParam}`;
+    }
+
+    // Eagerly authenticate session token with backend upon App Bridge load
+    async function initAppBridgeSession() {
+      try {
+        if (window.shopify && typeof window.shopify.idToken === 'function') {
+          const token = await window.shopify.idToken();
+          if (token) {
+            await fetch('/api/auth/session', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({ shop: shopParam, idToken: token })
+            });
+          }
+        }
+      } catch (_) {}
+    }
+    initAppBridgeSession();
+
     // Tab Switching Logic
     const tabButtons = document.querySelectorAll('.nav-tab-btn');
     const tabPanes = document.querySelectorAll('.tab-pane');
@@ -1547,8 +1574,10 @@
         const activePlan = data.plan || 'Free Tier ($0/mo)';
         const planBadge = document.getElementById('active-plan-badge');
         if (planBadge) planBadge.textContent = `${activePlan} • Active`;
-        if (data.shop && document.getElementById('store-domain-pill')) {
-          document.getElementById('store-domain-pill').textContent = `Store: ${data.shop}`;
+        const storePill = document.getElementById('store-domain-pill');
+        if (storePill) {
+          const displayShop = shopParam || data.shop || 'demo-store.myshopify.com';
+          storePill.textContent = `Store: ${displayShop}`;
         }
 
         const priceMatch = activePlan.match(/\$(\d+)/);
@@ -1746,8 +1775,7 @@
           return;
         }
 
-        const urlParams = new URLSearchParams(window.location.search);
-        const shop = urlParams.get('shop') || '';
+        const shop = shopParam || (new URLSearchParams(window.location.search)).get('shop') || '';
 
         let idToken = null;
         try {
@@ -1912,14 +1940,12 @@
     });
 
     // Dynamic Theme Editor & Discounts Deep Links
-    const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('billing') === 'approved') {
       const approvedPlan = urlParams.get('plan') || 'Selected';
       showToast(`🎉 Subscription approved: ${approvedPlan} Plan is now active!`);
       const planBadge = document.getElementById('active-plan-badge');
       if (planBadge) planBadge.textContent = `${approvedPlan} • Active`;
     }
-    const shopParam = urlParams.get('shop');
     const themeEditorLink = document.getElementById('theme-editor-link');
     const shopifyDiscountsLink = document.getElementById('shopify-discounts-link');
     const discountsModal = document.getElementById('discounts-modal');

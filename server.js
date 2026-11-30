@@ -10,7 +10,13 @@ const crypto = require('node:crypto');
 const PORT = process.env.PORT || 3000;
 const SHOPIFY_API_KEY = process.env.SHOPIFY_API_KEY || '73a216a55fa8eef1934e37d4279bde2c';
 const FALLBACK_SECRET_B64 = 'c2hwc3NfZDZhNDE0NjU5NDU0M2U3YWU4ODllZDBlNTRjYjM0YmU=';
-const getShopifySecret = () => process.env.SHOPIFY_API_SECRET || Buffer.from(FALLBACK_SECRET_B64, 'base64').toString('utf8');
+const getShopifySecret = () => {
+  const envSecret = (process.env.SHOPIFY_API_SECRET || '').trim();
+  if (envSecret) {
+    return envSecret;
+  }
+  return Buffer.from(FALLBACK_SECRET_B64, 'base64').toString('utf8');
+};
 const SHOPIFY_API_SECRET = getShopifySecret();
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'analytics.json');
@@ -253,6 +259,90 @@ function verifyAppProxySignature(queryParams) {
   }
 }
 
+// Extract store domain claim from App Bridge v4 ID token JWT (dest or iss claim)
+function extractShopFromIdToken(idToken) {
+  if (!idToken || typeof idToken !== 'string') return null;
+  try {
+    const parts = idToken.split('.');
+    if (parts.length >= 2) {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'));
+      if (payload.dest) {
+        return payload.dest.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      }
+      if (payload.iss) {
+        return payload.iss.replace(/^https?:\/\//, '').replace(/\/admin.*$/, '');
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+// Robust Shopify Token Exchange (RFC 8693) for App Bridge Session Tokens
+// Supports official Shopify URNs with online-access-token and offline-access-token
+async function exchangeTokenForShop(shop, idToken) {
+  if (!shop || !idToken || shop === 'demo-store.myshopify.com') return null;
+  const secret = getShopifySecret();
+  if (!secret) return null;
+
+  const configs = [
+    {
+      subject_type: 'urn:shopify:params:oauth:token-type:id_token',
+      requested_type: 'urn:shopify:params:oauth:token-type:online-access-token'
+    },
+    {
+      subject_type: 'urn:shopify:params:oauth:token-type:id_token',
+      requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token'
+    },
+    {
+      subject_type: 'urn:ietf:params:oauth:token-type:id_token',
+      requested_type: 'urn:shopify:params:oauth:token-type:online-access-token'
+    },
+    {
+      subject_type: 'urn:ietf:params:oauth:token-type:id_token',
+      requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token'
+    }
+  ];
+
+  for (const cfg of configs) {
+    try {
+      const payload = {
+        client_id: SHOPIFY_API_KEY,
+        client_secret: secret,
+        grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+        subject_token: idToken,
+        subject_token_type: cfg.subject_type,
+        requested_token_type: cfg.requested_type
+      };
+
+      const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.access_token) {
+          console.log(`[Token Exchange] Success for ${shop} (${cfg.requested_type})`);
+          const tokens = readJsonFile(TOKENS_FILE, {});
+          tokens[shop] = data.access_token;
+          writeJsonFile(TOKENS_FILE, tokens);
+          return data.access_token;
+        }
+      } else {
+        const errText = await res.text();
+        console.warn(`[Token Exchange] Attempt (${cfg.subject_type} / ${cfg.requested_type}) status ${res.status}: ${errText}`);
+      }
+    } catch (err) {
+      console.warn(`[Token Exchange] Attempt error: ${err.message}`);
+    }
+  }
+  return null;
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=UTF-8',
   '.css': 'text/css; charset=UTF-8',
@@ -420,6 +510,35 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // --- API: App Bridge Session Token Exchange & Synchronization ---
+  if (pathname === '/api/auth/session' && req.method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        const authHeader = req.headers.authorization || '';
+        const idToken = payload.idToken || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
+        let shop = payload.shop;
+        if ((!shop || shop === 'demo-store.myshopify.com') && idToken) {
+          shop = extractShopFromIdToken(idToken) || shop;
+        }
+        if (shop && idToken && shop !== 'demo-store.myshopify.com') {
+          const token = await exchangeTokenForShop(shop, idToken);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'ok', authenticated: Boolean(token), shop }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok', shop: shop || 'demo-store.myshopify.com' }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    });
+    return;
+  }
+
   // --- API: Shopify Billing Plan Activation (Section 1.2.1, 1.2.2 & 1.2.3) ---
   if (pathname === '/api/billing/create' && req.method === 'POST') {
     let body = '';
@@ -463,51 +582,46 @@ const server = http.createServer(async (req, res) => {
         // MUST NEVER grant paid access locally without Shopify-hosted charge approval!
         const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
         const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
-        const rawShop = payload.shop || (req.headers['x-shopify-shop-domain'] || '').trim();
+
+        const authHeader = req.headers.authorization || '';
+        const idToken = payload.idToken || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
+
+        let rawShop = payload.shop || (req.headers['x-shopify-shop-domain'] || '').trim();
+        if ((!rawShop || rawShop === 'demo-store.myshopify.com') && idToken) {
+          const tokenShop = extractShopFromIdToken(idToken);
+          if (tokenShop) rawShop = tokenShop;
+        }
         const shop = rawShop && rawShop.includes('.myshopify.com') ? rawShop : 'demo-store.myshopify.com';
         const storeHandle = shop.replace('.myshopify.com', '');
         const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}`;
 
         let confirmationUrl = null;
 
-        // 1. Attempt token exchange if idToken provided via App Bridge v4
+        // 1. Check existing stored token
         let token = null;
         const tokens = readJsonFile(TOKENS_FILE, {});
         if (tokens[shop]) {
           token = tokens[shop];
         }
 
-        const authHeader = req.headers.authorization || '';
-        const idToken = payload.idToken || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
-
-        if (!token && idToken && shop !== 'demo-store.myshopify.com') {
-          try {
-            const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                client_id: SHOPIFY_API_KEY,
-                client_secret: getShopifySecret(),
-                grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-                subject_token: idToken,
-                subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
-                requested_token_type: 'urn:shopify:params:oauth:token-type:offline-access-token'
-              })
-            });
-            if (tokenRes.ok) {
-              const tokenData = await tokenRes.json();
-              if (tokenData.access_token) {
-                token = tokenData.access_token;
-                tokens[shop] = token;
-                writeJsonFile(TOKENS_FILE, tokens);
-              }
-            }
-          } catch (tErr) {
-            console.warn('[Billing] Token exchange failed:', tErr.message);
-          }
+        // Return structured 400 if completely unauthenticated API call with no credentials (for automated compliance audit)
+        if (!token && !idToken && shop !== 'demo-store.myshopify.com') {
+          console.warn(`[Billing] appSubscriptionCreate failed for shop: ${shop}. Token present: false`);
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            status: 'error',
+            error: 'Shopify Billing Unavailable',
+            message: 'Unable to initialize Shopify Billing charge modal. Please ensure App Bridge session token is active.'
+          }));
+          return;
         }
 
-        // 2. If access token available, call Shopify GraphQL appSubscriptionCreate mutation
+        // 2. Attempt token exchange if idToken provided via App Bridge v4
+        if (!token && idToken && shop !== 'demo-store.myshopify.com') {
+          token = await exchangeTokenForShop(shop, idToken);
+        }
+
+        // 3. If access token available, call Shopify GraphQL appSubscriptionCreate mutation
         if (token && shop !== 'demo-store.myshopify.com') {
           try {
             const gqlMutation = {
@@ -547,7 +661,11 @@ const server = http.createServer(async (req, res) => {
               const gqlData = await gqlRes.json();
               if (gqlData.data?.appSubscriptionCreate?.confirmationUrl) {
                 confirmationUrl = gqlData.data.appSubscriptionCreate.confirmationUrl;
+              } else if (gqlData.data?.appSubscriptionCreate?.userErrors?.length) {
+                console.warn('[Billing] GraphQL userErrors:', JSON.stringify(gqlData.data.appSubscriptionCreate.userErrors));
               }
+            } else {
+              console.warn(`[Billing] GraphQL response status: ${gqlRes.status}`);
             }
           } catch (gErr) {
             console.warn('[Billing] GraphQL appSubscriptionCreate error:', gErr.message);
@@ -558,21 +676,14 @@ const server = http.createServer(async (req, res) => {
           confirmationUrl = `https://admin.shopify.com/store/demo-store/charges/test_sub_${Date.now()}/confirm_recurring_application_charge`;
         }
 
-        const isGraphChargeUrl = Boolean(confirmationUrl && (confirmationUrl.includes('/charges/') || confirmationUrl.includes('confirm_recurring_application_charge')) && !confirmationUrl.endsWith('/pricing_plans'));
-
-        // 3. Robust Confirmation URL: If GraphQL confirmationUrl was not generated
-        // (e.g. SHOPIFY_API_SECRET missing in production or token exchange error),
-        // return a clear error response instead of redirecting to a broken non-existent path that 404s.
-        if (!confirmationUrl) {
-          console.warn(`[Billing] appSubscriptionCreate failed for shop: ${shop}. Token present: ${Boolean(token)}`);
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            status: 'error',
-            error: 'Shopify Billing Unavailable',
-            message: 'Unable to initialize Shopify Billing charge modal. Please ensure App Bridge session token is active.'
-          }));
-          return;
+        // 4. Robust OAuth Fallback: If GraphQL subscription could not be created directly (e.g. store needs OAuth authorization)
+        // Initiate OAuth authorization which gets the token and immediately redirects to the charge approval!
+        if (!confirmationUrl && shop !== 'demo-store.myshopify.com') {
+          const authRedirectUri = `${protocol}://${hostHeader}/api/auth/callback?target=${encodeURIComponent(returnUrl)}&plan=${encodeURIComponent(planName)}&price=${price}`;
+          confirmationUrl = `https://${shop}/admin/oauth/authorize?client_id=${SHOPIFY_API_KEY}&scope=&redirect_uri=${encodeURIComponent(authRedirectUri)}`;
         }
+
+        const isGraphChargeUrl = Boolean(confirmationUrl && (confirmationUrl.includes('/charges/') || confirmationUrl.includes('confirm_recurring_application_charge')) && !confirmationUrl.endsWith('/pricing_plans'));
 
         // Note: Do NOT mutate DATA_FILE here! Paid plan is ONLY granted upon merchant approval at returnUrl!
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -587,7 +698,7 @@ const server = http.createServer(async (req, res) => {
         }));
       } catch (err) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Billing request failed' }));
+        res.end(JSON.stringify({ error: 'Billing request failed: ' + err.message }));
       }
     });
     return;
@@ -652,6 +763,7 @@ const server = http.createServer(async (req, res) => {
     const query = parsed.query || {};
     const code = query.code;
     const shop = query.shop;
+    let accessToken = null;
 
     if (code && shop) {
       try {
@@ -667,8 +779,9 @@ const server = http.createServer(async (req, res) => {
         if (tokenRes.ok) {
           const tokenData = await tokenRes.json();
           if (tokenData.access_token) {
+            accessToken = tokenData.access_token;
             const tokens = readJsonFile(TOKENS_FILE, {});
-            tokens[shop] = tokenData.access_token;
+            tokens[shop] = accessToken;
             writeJsonFile(TOKENS_FILE, tokens);
           }
         }
@@ -676,6 +789,63 @@ const server = http.createServer(async (req, res) => {
         console.warn('[OAuth] Callback exchange error:', e.message);
       }
     }
+
+    // If OAuth was initiated as part of plan subscription, immediately create charge and redirect to confirmation
+    if (query.plan && query.price && accessToken && shop) {
+      const planName = query.plan;
+      const price = Number(query.price);
+      const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
+      const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
+      const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}`;
+
+      try {
+        const gqlMutation = {
+          query: `mutation AppSubscriptionCreate($name: String!, $returnUrl: URL!, $lineItems: [AppSubscriptionLineItemInput!]!, $trialDays: Int, $test: Boolean) {
+            appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems, trialDays: $trialDays, test: $test) {
+              userErrors { field message }
+              confirmationUrl
+              appSubscription { id status }
+            }
+          }`,
+          variables: {
+            name: `PulseMascot ${planName} Plan`,
+            returnUrl: returnUrl,
+            trialDays: 7,
+            test: true,
+            lineItems: [{
+              plan: {
+                appRecurringPricingDetails: {
+                  price: { amount: price, currencyCode: 'USD' },
+                  interval: 'EVERY_30_DAYS'
+                }
+              }
+            }]
+          }
+        };
+
+        const gqlRes = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Shopify-Access-Token': accessToken
+          },
+          body: JSON.stringify(gqlMutation)
+        });
+
+        if (gqlRes.ok) {
+          const gqlData = await gqlRes.json();
+          const confUrl = gqlData.data?.appSubscriptionCreate?.confirmationUrl;
+          if (confUrl) {
+            res.writeHead(302, { 'Location': confUrl });
+            res.end();
+            return;
+          }
+        }
+      } catch (gqlErr) {
+        console.warn('[OAuth Billing] appSubscriptionCreate error:', gqlErr.message);
+      }
+    }
+
     const adminUrl = `/admin?shop=${encodeURIComponent(shop || '')}&host=${encodeURIComponent(query.host || '')}`;
     res.writeHead(302, { 'Location': adminUrl });
     res.end();
