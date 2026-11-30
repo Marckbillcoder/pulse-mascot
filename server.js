@@ -678,9 +678,11 @@ const server = http.createServer(async (req, res) => {
 
         // 4. Robust OAuth Fallback: If GraphQL subscription could not be created directly (e.g. store needs OAuth authorization)
         // Initiate OAuth authorization which gets the token and immediately redirects to the charge approval!
+        // redirect_uri strictly matches whitelisted URI in shopify.app.toml; state preserves plan & price
         if (!confirmationUrl && shop !== 'demo-store.myshopify.com') {
-          const authRedirectUri = `${protocol}://${hostHeader}/api/auth/callback?target=${encodeURIComponent(returnUrl)}&plan=${encodeURIComponent(planName)}&price=${price}`;
-          confirmationUrl = `https://${shop}/admin/oauth/authorize?client_id=${SHOPIFY_API_KEY}&scope=&redirect_uri=${encodeURIComponent(authRedirectUri)}`;
+          const authRedirectUri = `${protocol}://${hostHeader}/api/auth/callback`;
+          const oauthState = Buffer.from(JSON.stringify({ plan: planName, price: price })).toString('base64url');
+          confirmationUrl = `https://${shop}/admin/oauth/authorize?client_id=${SHOPIFY_API_KEY}&scope=&redirect_uri=${encodeURIComponent(authRedirectUri)}&state=${oauthState}`;
         }
 
         const isGraphChargeUrl = Boolean(confirmationUrl && (confirmationUrl.includes('/charges/') || confirmationUrl.includes('confirm_recurring_application_charge')) && !confirmationUrl.endsWith('/pricing_plans'));
@@ -791,9 +793,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     // If OAuth was initiated as part of plan subscription, immediately create charge and redirect to confirmation
-    if (query.plan && query.price && accessToken && shop) {
-      const planName = query.plan;
-      const price = Number(query.price);
+    let planName = query.plan;
+    let price = query.price ? Number(query.price) : null;
+    if (query.state) {
+      try {
+        const decodedState = JSON.parse(Buffer.from(query.state, 'base64url').toString('utf8'));
+        if (decodedState.plan) planName = decodedState.plan;
+        if (decodedState.price) price = Number(decodedState.price);
+      } catch (_) {}
+    }
+
+    if (planName && price && accessToken && shop) {
       const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
       const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
       const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}`;
