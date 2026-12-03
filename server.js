@@ -1050,9 +1050,38 @@ const server = http.createServer(async (req, res) => {
         }
         const shop = rawShop && rawShop.includes('.myshopify.com') ? rawShop : 'demo-store.myshopify.com';
 
-        // For Free Tier ($0/mo), no charge approval needed - activate directly per shop
+        // For Free Tier ($0/mo), cancel any active Shopify subscription cleanly & downgrade shop to Free Tier
         if (price === 0 || planName === 'Free' || planName === 'Free Tier') {
           if (shop !== 'demo-store.myshopify.com') {
+            const currentShopState = getShopBillingState(shop);
+            const tokens = readJsonFile(TOKENS_FILE, {});
+            let cancelToken = tokens[shop] || null;
+            if (!cancelToken && idToken) {
+              cancelToken = await exchangeTokenForShop(shop, idToken);
+            }
+            if (cancelToken && currentShopState.chargeId) {
+              try {
+                const subGid = String(currentShopState.chargeId).startsWith('gid://')
+                  ? currentShopState.chargeId
+                  : `gid://shopify/AppSubscription/${currentShopState.chargeId}`;
+                const cancelMutation = `mutation AppSubscriptionCancel($id: ID!, $prorate: Boolean) {
+                  appSubscriptionCancel(id: $id, prorate: $prorate) {
+                    appSubscription { id status }
+                    userErrors { field message }
+                  }
+                }`;
+                await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'X-Shopify-Access-Token': cancelToken
+                  },
+                  body: JSON.stringify({ query: cancelMutation, variables: { id: subGid, prorate: true } })
+                });
+              } catch (cErr) {
+                console.warn('[Billing] appSubscriptionCancel error:', cErr.message);
+              }
+            }
             resetShopBillingState(shop, 'merchant_selected_free_tier');
           } else {
             const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
@@ -1841,9 +1870,10 @@ const server = http.createServer(async (req, res) => {
         await Promise.race([
           (async () => {
             const freshToken = await exchangeTokenForShop(shopParam, idTokenParam);
-            if (freshToken) {
-              await reconcileShopBillingWithShopify(shopParam, freshToken, { force: true, previousOfflineToken: prevOffline });
-              ensureAppWebhooks(shopParam, freshToken, protocol, hostHeader).catch(() => {});
+            const activeToken = freshToken || tokens[shopParam] || null;
+            if (activeToken) {
+              await reconcileShopBillingWithShopify(shopParam, activeToken, { force: true, previousOfflineToken: prevOffline });
+              ensureAppWebhooks(shopParam, activeToken, protocol, hostHeader).catch(() => {});
             }
           })().catch(() => {}),
           new Promise(r => setTimeout(r, 1500))
