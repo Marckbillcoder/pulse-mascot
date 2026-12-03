@@ -255,6 +255,40 @@
       </table>
     </div>
 
+    <!-- Resolution for Section 1.2.2: Accept, Decline, and Reinstall Billing Verification -->
+    <div class="card" id="section-1-2-2">
+      <div class="card-title">🔄 Resolution for Section 1.2.2: Charge Accept, Decline &amp; Uninstall/Reinstall Billing Reset</div>
+      <p style="font-size: 13.5px; color: var(--p-text); line-height: 1.6; margin-bottom: 14px;">
+        In response to review screencast <code>02-43-6enzx-qmxdl.webm</code> (plan remaining active after uninstalling and reinstalling PulseMascot on <code>burapika.myshopify.com</code> / <code>ii1zq0-gk.myshopify.com</code>), we implemented multi-layer live Shopify Billing synchronization:
+      </p>
+
+      <table class="diff-table">
+        <thead>
+          <tr>
+            <th style="width: 24%;">Billing Lifecycle Case</th>
+            <th style="width: 36%; color: #dc2626;">Previous Behavior</th>
+            <th style="width: 40%; color: #008060;">Resolved Production Behavior</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Uninstall &amp; Reinstall Reset (Screencast 02-43-6enzx-qmxdl)</strong></td>
+            <td>Billing plan state was previously saved globally in <code>analytics.json</code>, and <code>shopify.app.toml</code> lacked an explicit <code>app/uninstalled</code> webhook declaration, causing the prior plan (<code>Enterprise $499/mo</code>) to remain visible after uninstalling and reinstalling.</td>
+            <td><strong>Multi-Layer Immediate Reset to Free Tier ($0/mo):</strong><br>
+              1. <strong>Live Shopify GraphQL Reconciliation:</strong> Every app load (<code>/admin</code>, <code>/api/auth/session</code>, <code>/api/metrics?shop=...</code>) queries Shopify Admin GraphQL <code>currentAppInstallation.activeSubscriptions</code>. When Shopify returns no active subscription (as occurs immediately upon uninstall/reinstall or HTTP 401 token revocation), billing strictly resets to <code>Free Tier ($0/mo)</code>.<br>
+              2. <strong>Declarative &amp; API Webhooks:</strong> Added <code>app/uninstalled</code> and <code>app_subscriptions/update</code> webhook subscriptions in <code>shopify.app.toml</code> and programmatic GraphQL registration via <code>webhookSubscriptionCreate</code>.<br>
+              3. <strong>Strict Per-Shop State Isolation:</strong> Billing state and tokens are isolated strictly per store domain in <code>data/shops.json</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Charge Decline Handling (1.2.2)</strong></td>
+            <td>Returning to <code>/api/billing/callback</code> could persist a plan badge without verifying Shopify subscription status.</td>
+            <td><strong>Verified Approval &amp; Graceful Decline:</strong> <code>/api/billing/callback</code> checks for a valid <code>charge_id</code> and verifies <code>AppSubscription.status === 'ACTIVE'</code> via Shopify GraphQL. Declined or cancelled charges leave the store on <code>Free Tier ($0/mo)</code> and route back cleanly with an informational banner allowing re-selection.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
     <!-- Resolution for Section 2.1.1: Build Apps Without Critical Errors -->
     <div class="card" id="section-2-1-1">
       <div class="card-title">🛡️ Resolution for Section 2.1.1: Build Apps Without Critical Errors (Zero 404/500 Errors &amp; Zero Loops)</div>
