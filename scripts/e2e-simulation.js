@@ -184,9 +184,9 @@ async function runEndToEndAudit() {
   }, JSON.stringify({ plan: 'Growth', test: true }));
   assert(billingGrowth.status === 200, 'Shopify Billing Growth Activation', 'HTTP 200 on /api/billing/create');
   const bGrowthData = JSON.parse(billingGrowth.body);
-  assert(bGrowthData.price === 79, 'Pricing Parity: Growth Tier', '$79/mo matches App Store listing');
+  assert(bGrowthData.price === 19, 'Pricing Parity: Growth Tier', '$19/mo matches App Store listing');
   assert(bGrowthData.test === true, 'Reviewer Safety Flag', 'test: true enforced');
-  assert(bGrowthData.trialDays === 7, 'Free Trial Protection', '7-day trial period enforced');
+  assert(bGrowthData.trialDays === 15, 'Free Trial Protection', '15-day trial period enforced');
 
   const billingPro = await request({
     path: '/api/billing/create',
@@ -195,7 +195,7 @@ async function runEndToEndAudit() {
   }, JSON.stringify({ plan: 'Pro Plus', test: true }));
   assert(billingPro.status === 200, 'Shopify Billing Pro Plus Activation');
   const bProData = JSON.parse(billingPro.body);
-  assert(bProData.price === 199, 'Pricing Parity: Pro Plus Tier', '$199/mo matches App Store listing');
+  assert(bProData.price === 49, 'Pricing Parity: Pro Plus Tier', '$49/mo matches App Store listing');
 
   const billingEnterprise = await request({
     path: '/api/billing/create',
@@ -204,9 +204,9 @@ async function runEndToEndAudit() {
   }, JSON.stringify({ plan: 'Enterprise', test: true }));
   assert(billingEnterprise.status === 200, 'Shopify Billing Enterprise Activation');
   const bEntData = JSON.parse(billingEnterprise.body);
-  assert(bEntData.price === 499, 'Pricing Parity: Enterprise Tier', '$499/mo matches App Store listing');
+  assert(bEntData.price === 99, 'Pricing Parity: Enterprise Tier', '$99/mo matches App Store listing');
 
-  // 2.8 Enterprise Multi-Store Agency Command Center ($499/mo Tier)
+  // 2.8 Enterprise Multi-Store Agency Command Center ($99/mo Tier)
   const agencyPage = await request({ path: '/agency?shop=agency-partner.myshopify.com', method: 'GET' });
   assert(agencyPage.status === 200, 'Agency Command Center Route', 'HTTP 200 on /agency');
   const agencyDataRes = await request({ path: '/api/agency/stores', method: 'GET' });

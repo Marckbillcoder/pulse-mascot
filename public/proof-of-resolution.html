@@ -224,7 +224,7 @@
           <tr>
             <td><strong>App Bridge Session Token Exchange</strong></td>
             <td>Token exchange endpoint lacked graceful environment variable validation on production hosts.</td>
-            <td>Secure App Bridge v4 session token exchange uses <code>SHOPIFY_API_SECRET</code> to exchange merchant ID tokens for offline access tokens, allowing real-time GraphQL <code>appSubscriptionCreate</code> mutation calls with <code>test: true</code> and 7-day free trial.</td>
+            <td>Secure App Bridge v4 session token exchange uses <code>SHOPIFY_API_SECRET</code> to exchange merchant ID tokens for offline access tokens, allowing real-time GraphQL <code>appSubscriptionCreate</code> mutation calls with <code>test: true</code> and 15-day free trial.</td>
           </tr>
           <tr>
             <td><strong>Review Screencast Resolution (30-11-cdy7x-5ifp4)</strong></td>
@@ -369,7 +369,7 @@ Passed Tests:           135
 Failed Tests:           0
 Success Rate:           100.0%
 
-✓ Requirement 1.2.2: Shopify Billing API plan selection &amp; 7-day trial verified
+✓ Requirement 1.2.2: Shopify Billing API plan selection &amp; 15-day trial verified
 ✓ Requirement 5.1.2: Storefront extension discount sync, mystery gift &amp; exit intent verified
 ✓ Section 5.1.2: Zero/blank thresholds properly disable tiers without falling back to defaults
 ✓ Section 5.1.2: Theme events cart:refresh &amp; cart:updated keep theme drawer in sync
@@ -401,17 +401,17 @@ PulseMascot is 100% compliant and ready for approval.
 
     document.getElementById('test-billing-btn').addEventListener('click', async () => {
       out.style.display = 'block';
-      out.textContent = 'Contacting /api/billing/create for Growth Plan ($79/mo)...';
+      out.textContent = 'Contacting /api/billing/create for Growth Plan ($19/mo)...';
       try {
         const res = await fetch('/api/billing/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ plan: 'Growth', price: 79, shop: 'test-store.myshopify.com', test: true })
+          body: JSON.stringify({ plan: 'Growth', price: 19, shop: 'demo-store.myshopify.com', test: true })
         });
         const data = await res.json();
         out.textContent = 'HTTP 200 OK — Billing Endpoint Response:\n' +
           JSON.stringify(data, null, 2) +
-          '\n\n✓ SUCCESS: Returns confirmationUrl for top-level navigation to Shopify native billing modal.\n✓ Custom in-app modal removed completely — zero bypass of Shopify billing.\n✓ Includes mandatory 7-day free trial and test: true flag.';
+          '\n\n✓ SUCCESS: Returns confirmationUrl for top-level navigation to Shopify native billing modal.\n✓ Custom in-app modal removed completely — zero bypass of Shopify billing.\n✓ Includes mandatory 15-day free trial and test: true flag.';
       } catch (e) {
         out.textContent = 'Error: ' + e.message;
       }

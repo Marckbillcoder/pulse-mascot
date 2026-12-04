@@ -42,7 +42,7 @@ async function fullAudit() {
     const billRes = await fetch(base + '/api/billing/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ plan: 'Pro Plus', price: 199, shop: 'demo-store.myshopify.com', test: true })
+      body: JSON.stringify({ plan: 'Pro Plus', price: 49, shop: 'demo-store.myshopify.com', test: true })
     });
     const billData = await billRes.json();
     const hasModal = billData.status === 'ok' && billData.confirmationUrl && billData.confirmationUrl.includes('confirm_recurring_application_charge');

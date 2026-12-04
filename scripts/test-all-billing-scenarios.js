@@ -236,9 +236,9 @@ setTimeout(async () => {
       path: '/api/billing/create',
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${aliasJwt}` }
-    }, JSON.stringify({ plan: 'Growth', price: 79, shop: aliasShop, host: testHost, idToken: aliasJwt, test: true }));
+    }, JSON.stringify({ plan: 'Growth', price: 19, shop: aliasShop, host: testHost, idToken: aliasJwt, test: true }));
     const aliasJson = JSON.parse(aliasBill.body);
-    check(aliasBill.status === 200 && aliasJson.isDirectCharge === true, 'Alias domain resolves via JWT dest & generates direct Shopify confirmationUrl');
+    check(aliasBill.status === 200 && aliasJson.isDirectCharge === true && aliasJson.trialDays === 15, 'Alias domain resolves via JWT dest, enforces 15-day trial & generates direct Shopify confirmationUrl');
     check(aliasJson.confirmationUrl.includes('/confirm_recurring_application_charge') && !aliasJson.confirmationUrl.includes('/oauth/authorize'), 'Confirmation URL is Shopify native billing modal (no /oauth/authorize)');
     const gqlCall = shopifyMockState.callLog.find(c => c.type === 'graphql' && c.query.includes('appSubscriptionCreate'));
     check(gqlCall && gqlCall.shop === realShop && gqlCall.variables.returnUrl.includes(encodeURIComponent(testHost)), 'GraphQL mutation sent to canonical JWT shop & returnUrl preserves host param', JSON.stringify(gqlCall));
@@ -251,7 +251,7 @@ setTimeout(async () => {
       path: '/api/billing/create',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ plan: 'Enterprise', price: 499, shop: realShop, host: testHost, idToken: makeTestJwt(realShop), test: true }));
+    }, JSON.stringify({ plan: 'Enterprise', price: 99, shop: realShop, host: testHost, idToken: makeTestJwt(realShop), test: true }));
     const j3 = JSON.parse(res3.body);
     const gqlCalls3 = shopifyMockState.callLog.filter(c => c.type === 'graphql' && c.query.includes('appSubscriptionCreate'));
     check(res3.status === 200 && j3.isDirectCharge && gqlCalls3.length === 2, 'Automatically falls back from online token to offline token when online returns GraphQL errors');
@@ -265,7 +265,7 @@ setTimeout(async () => {
       path: '/api/billing/create',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ plan: 'Pro Plus', price: 199, shop: realShop, host: testHost, idToken: makeTestJwt(realShop), test: true }));
+    }, JSON.stringify({ plan: 'Pro Plus', price: 49, shop: realShop, host: testHost, idToken: makeTestJwt(realShop), test: true }));
     const j4 = JSON.parse(res4.body);
     const expEx = shopifyMockState.callLog.find(c => c.type === 'token_exchange' && c.params.expiring === '1');
     check(res4.status === 200 && j4.isDirectCharge && Boolean(expEx), 'Falls back cleanly to expiring=1 token exchange and generates confirmationUrl');
@@ -278,7 +278,7 @@ setTimeout(async () => {
       path: '/api/billing/create',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ plan: 'Growth', price: 79, shop: realShop, host: testHost, idToken: makeTestJwt(realShop), test: true }));
+    }, JSON.stringify({ plan: 'Growth', price: 19, shop: realShop, host: testHost, idToken: makeTestJwt(realShop), test: true }));
     const j5 = JSON.parse(res5.body);
     delete process.env.SHOPIFY_API_SECRET;
     check(res5.status === 200 && j5.isDirectCharge, 'Recovers from stale SHOPIFY_API_SECRET using verified fallback secret');
@@ -292,7 +292,7 @@ setTimeout(async () => {
       path: '/api/billing/create',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ plan: 'Growth', price: 79, shop: realShop, idToken: makeTestJwt(realShop), test: true }));
+    }, JSON.stringify({ plan: 'Growth', price: 19, shop: realShop, idToken: makeTestJwt(realShop), test: true }));
     const j6 = JSON.parse(res6.body);
     check(res6.status === 200 && j6.isDirectCharge, 'Handles 401 revoked token gracefully and issues confirmationUrl');
 
@@ -300,26 +300,26 @@ setTimeout(async () => {
     console.log('\n--- Scenario 7: Approve, Pending Approve, Decline & Downgrade ---');
     const subId = '771122334';
     shopifyMockState.activeSubscriptionsByShop.set(realShop, [{ id: `gid://shopify/AppSubscription/${subId}`, name: 'PulseMascot Enterprise Plan', status: 'ACTIVE', test: true }]);
-    const cbApprove = await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Enterprise&price=499&host=${encodeURIComponent(testHost)}&charge_id=${subId}`, method: 'GET' });
+    const cbApprove = await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Enterprise&price=99&host=${encodeURIComponent(testHost)}&charge_id=${subId}`, method: 'GET' });
     check(cbApprove.status === 302 && cbApprove.headers.location.includes('billing=approved') && cbApprove.headers.location.includes(`host=${encodeURIComponent(testHost)}`), 'Approve callback preserves host and sets billing=approved');
     const mApproved = JSON.parse((await httpReq({ path: `/api/metrics?shop=${realShop}`, method: 'GET' })).body);
-    check(mApproved.plan === 'Enterprise ($499/mo)' && mApproved.billingStatus === 'active', 'Metrics reflect active Enterprise ($499/mo) for approved store');
+    check(mApproved.plan === 'Enterprise ($99/mo)' && mApproved.billingStatus === 'active', 'Metrics reflect active Enterprise ($99/mo) for approved store');
 
     // Eventual-consistency PENDING right at approval callback should still activate
     shopifyMockState.mode = 'pending_callback';
-    const cbPending = await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Growth&price=79&charge_id=881122`, method: 'GET' });
+    const cbPending = await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Growth&price=19&charge_id=881122`, method: 'GET' });
     check(cbPending.status === 302 && cbPending.headers.location.includes('billing=approved'), 'PENDING charge status at callback propagation does NOT falsely decline');
     shopifyMockState.mode = 'normal';
 
     // Explicit DECLINED charge status
     shopifyMockState.mode = 'declined_callback';
-    const cbDeclined = await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Growth&price=79&charge_id=991122`, method: 'GET' });
+    const cbDeclined = await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Growth&price=19&charge_id=991122`, method: 'GET' });
     check(cbDeclined.status === 302 && cbDeclined.headers.location.includes('billing=declined'), 'Explicit DECLINED subscription status resets to Free Tier & redirects billing=declined');
     shopifyMockState.mode = 'normal';
 
     // Re-activate Enterprise, then Free Tier Downgrade
     shopifyMockState.activeSubscriptionsByShop.set(realShop, [{ id: `gid://shopify/AppSubscription/${subId}`, name: 'PulseMascot Enterprise Plan', status: 'ACTIVE', test: true }]);
-    await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Enterprise&price=499&charge_id=${subId}`, method: 'GET' });
+    await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Enterprise&price=99&charge_id=${subId}`, method: 'GET' });
     shopifyMockState.callLog.length = 0;
     const downgradeRes = await httpReq({
       path: '/api/billing/create',
@@ -333,9 +333,9 @@ setTimeout(async () => {
     // Scenario 8: Uninstall Without Webhook (Missed Webhook) -> Reinstall Re-Approval Check
     console.log('\n--- Scenario 8: Missed Uninstall Webhook & Reinstall Reconciliation ---');
     shopifyMockState.activeSubscriptionsByShop.set(realShop, [{ id: `gid://shopify/AppSubscription/${subId}`, name: 'PulseMascot Enterprise Plan', status: 'ACTIVE', test: true }]);
-    await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Enterprise&price=499&charge_id=${subId}`, method: 'GET' });
+    await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Enterprise&price=99&charge_id=${subId}`, method: 'GET' });
     shopifyMockState.activeSubscriptionsByShop.set(otherShop, [{ id: `gid://shopify/AppSubscription/555555`, name: 'PulseMascot Growth Plan', status: 'ACTIVE', test: true }]);
-    await httpReq({ path: `/api/billing/callback?shop=${otherShop}&plan=Growth&price=79&charge_id=555555`, method: 'GET' });
+    await httpReq({ path: `/api/billing/callback?shop=${otherShop}&plan=Growth&price=19&charge_id=555555`, method: 'GET' });
 
     // Simulate store uninstalling (Shopify clears activeSubscriptions for realShop, webhook skipped!)
     shopifyMockState.activeSubscriptionsByShop.set(realShop, []);
@@ -347,14 +347,14 @@ setTimeout(async () => {
     const sessJson = JSON.parse(reinstallSess.body);
     const mOther = JSON.parse((await httpReq({ path: `/api/metrics?shop=${otherShop}`, method: 'GET' })).body);
     check(sessJson.reconciled === true && sessJson.plan === 'Free Tier ($0/mo)' && sessJson.billingStatus === 'inactive', 'Missed uninstall webhook caught by /api/auth/session live GraphQL reconciliation -> resets to Free Tier ($0/mo)');
-    check(mOther.plan === 'Growth ($79/mo)' && mOther.billingStatus === 'active', 'Other merchant store remains isolated & active while reinstalled store resets');
+    check(mOther.plan === 'Growth ($19/mo)' && mOther.billingStatus === 'active', 'Other merchant store remains isolated & active while reinstalled store resets');
 
     // Reinstalled store selecting a paid plan again prompts fresh Shopify billing modal
     const reSelect = await httpReq({
       path: '/api/billing/create',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ plan: 'Enterprise', price: 499, shop: realShop, idToken: makeTestJwt(realShop), test: true }));
+    }, JSON.stringify({ plan: 'Enterprise', price: 99, shop: realShop, idToken: makeTestJwt(realShop), test: true }));
     check(reSelect.status === 200 && JSON.parse(reSelect.body).isDirectCharge === true, 'Reinstalled store selecting paid plan generates fresh Shopify charge approval URL');
 
     // Scenario 9: Error Handling Loop Prevention (billing_error mode)
@@ -364,7 +364,7 @@ setTimeout(async () => {
       path: '/api/billing/create',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
-    }, JSON.stringify({ plan: 'Growth', price: 79, shop: realShop, idToken: makeTestJwt(realShop), test: true }));
+    }, JSON.stringify({ plan: 'Growth', price: 19, shop: realShop, idToken: makeTestJwt(realShop), test: true }));
     const errBillJson = JSON.parse(errBill.body);
     check(errBill.status === 400 && !errBillJson.confirmationUrl && !errBill.body.includes('/admin/oauth/authorize'), 'Validation/GraphQL error returns clean HTTP 400 without /oauth/authorize loop');
     shopifyMockState.mode = 'normal';
@@ -444,10 +444,10 @@ setTimeout(async () => {
         }
       };
 
-      // Set active subscription on mock Shopify so ?billing=approved bootstrap sees Enterprise ($499/mo)
+      // Set active subscription on mock Shopify so ?billing=approved bootstrap sees Enterprise ($99/mo)
       shopifyMockState.activeSubscriptionsByShop.set(realShop, [{ id: `gid://shopify/AppSubscription/${subId}`, name: 'PulseMascot Enterprise Plan', status: 'ACTIVE', test: true }]);
 
-      await sendCdp('Page.navigate', { url: `http://127.0.0.1:${TEST_PORT}/admin?billing=approved&plan=Enterprise&price=499` });
+      await sendCdp('Page.navigate', { url: `http://127.0.0.1:${TEST_PORT}/admin?billing=approved&plan=Enterprise&price=99` });
       await waitReady();
       await new Promise(r => setTimeout(r, 400));
 
@@ -485,8 +485,8 @@ setTimeout(async () => {
       const approvedUi = JSON.parse(approvedUiRaw.result.value);
       const localExceptionsAfterApproved = cdpExceptions.filter(e => !String(e.url).includes('cdn.shopify.com'));
       console.log('   [Chrome Approved Info]', approvedUiRaw.result.value, 'cdpExceptions:', JSON.stringify(cdpExceptions));
-      check(approvedUi.tabActive && approvedUi.alertDisplay === 'block' && approvedUi.alertText.includes('Enterprise ($499/mo)'), 'Headless Chrome ?billing=approved opens billing tab and renders approval banner', approvedUiRaw.result.value);
-      check(approvedUi.badge.includes('Enterprise ($499/mo)') && approvedUi.storePill.includes(realShop), 'Headless Chrome session hydrates shop & active plan badge from App Bridge idToken', approvedUiRaw.result.value);
+      check(approvedUi.tabActive && approvedUi.alertDisplay === 'block' && approvedUi.alertText.includes('Enterprise ($99/mo)'), 'Headless Chrome ?billing=approved opens billing tab and renders approval banner', approvedUiRaw.result.value);
+      check(approvedUi.badge.includes('Enterprise ($99/mo)') && approvedUi.storePill.includes(realShop), 'Headless Chrome session hydrates shop & active plan badge from App Bridge idToken', approvedUiRaw.result.value);
       check(localExceptionsAfterApproved.length === 0 && approvedUi.hasWindowShopifyOpenTypo === 'undefined', 'Zero local JS errors & confirmed window.shopify.open is undefined in App Bridge', JSON.stringify(cdpExceptions));
 
       // Test ?billing=declined page rendering in headless Chrome

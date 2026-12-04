@@ -141,7 +141,7 @@ check(!serverContent.includes('charges/confirm_recurring_application_charge;'), 
 check(serverContent.includes('Shopify Billing Unavailable'), '1.2.1', 'Returns structured error JSON instead of navigating reviewer to non-existent 404 URL');
 check(serverContent.includes('appSubscriptionCreate'), '1.2.1', 'Calls Shopify GraphQL appSubscriptionCreate mutation for all paid tiers');
 check(serverContent.includes('EVERY_30_DAYS'), '1.2.1', 'Strict 30-day recurring interval matching Shopify requirements');
-check(serverContent.includes('trialDays: trialDays'), '1.2.1', '7-day risk-free trial passed into GraphQL mutation');
+check(serverContent.includes('trialDays: trialDays'), '1.2.1', '15-day risk-free trial passed into GraphQL mutation');
 check(serverContent.includes('test: isTest'), '1.2.1', 'Test charge flag passed for reviewer safety');
 
 // ---------------------------------------------------------------------------

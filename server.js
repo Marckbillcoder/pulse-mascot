@@ -347,10 +347,10 @@ function resetShopBillingState(shop, reason) {
 
 function parsePlanLabelFromSubscriptionName(name, fallbackLabel) {
   const n = String(name || '').toLowerCase();
-  if (n.includes('enterprise')) return 'Enterprise ($499/mo)';
-  if (n.includes('pro plus')) return 'Pro Plus ($199/mo)';
-  if (n.includes('growth')) return 'Growth ($79/mo)';
-  if (n.includes('pro')) return 'Pro ($99/mo)';
+  if (n.includes('enterprise')) return 'Enterprise ($99/mo)';
+  if (n.includes('pro plus')) return 'Pro Plus ($49/mo)';
+  if (n.includes('growth')) return 'Growth ($19/mo)';
+  if (n.includes('pro')) return 'Pro ($49/mo)';
   if (n.includes('free')) return 'Free Tier ($0/mo)';
   return fallbackLabel || name || 'Active Paid Plan';
 }
@@ -473,7 +473,7 @@ async function exchangeTokenForShop(shop, idToken, options = {}) {
 }
 
 // Create recurring Shopify AppSubscription via Admin GraphQL API (shared by billing & OAuth callback)
-async function createAppSubscription(shop, accessToken, { planName, price, returnUrl, trialDays = 7, isTest = true }) {
+async function createAppSubscription(shop, accessToken, { planName, price, returnUrl, trialDays = 15, isTest = true }) {
   const gqlMutation = {
     query: `mutation AppSubscriptionCreate(
       $name: String!,
@@ -1172,18 +1172,16 @@ const server = http.createServer(async (req, res) => {
         const payload = JSON.parse(body || '{}');
         const planName = payload.plan || 'Free';
         const isTest = payload.test !== false; // Development/review stores strictly use test: true
-        const trialDays = 7; // 7-day free trial protection
+        const trialDays = 15; // 15-day free trial protection
         const price = typeof payload.price === 'number'
           ? payload.price
           : (planName === 'Enterprise'
-            ? 499
-            : (planName === 'Pro Plus'
-              ? 199
-              : (planName === 'Pro'
-                ? 99
-                : (planName === 'Growth'
-                  ? 79
-                  : 0))));
+            ? 99
+            : (planName === 'Pro Plus' || planName === 'Pro'
+              ? 49
+              : (planName === 'Growth'
+                ? 19
+                : 0)));
 
         const authHeader = req.headers.authorization || '';
         const idToken = payload.idToken || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
@@ -1400,7 +1398,7 @@ const server = http.createServer(async (req, res) => {
     const query = parsed.query || {};
     const shop = normalizeShopDomain(query.shop) || 'demo-store.myshopify.com';
     const plan = query.plan || 'Growth';
-    const price = query.price || '79';
+    const price = query.price || '19';
     const chargeId = query.charge_id;
     const hostParam = query.host ? `&host=${encodeURIComponent(query.host)}` : '';
     const explicitDecline = String(query.status || '').toLowerCase() === 'declined';
@@ -1573,7 +1571,7 @@ const server = http.createServer(async (req, res) => {
           planName,
           price,
           returnUrl,
-          trialDays: 7,
+          trialDays: 15,
           isTest: true
         });
         if (subResult.confirmationUrl) {
@@ -1859,7 +1857,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/agency/stores' && req.method === 'GET') {
     const agencyData = readJsonFile(AGENCY_FILE, {
       agencyName: 'Apex Commerce Partners',
-      agencyTier: 'Shopify Plus Partner ($499/mo)',
+      agencyTier: 'Shopify Plus Partner ($99/mo)',
       stores: [],
       portfolioSummary: {}
     });
@@ -1900,7 +1898,7 @@ const server = http.createServer(async (req, res) => {
           domain: payload.domain || 'client.myshopify.com',
           niche: payload.niche || 'Ecommerce',
           persona: payload.persona || 'orb',
-          plan: 'Pro Plus ($199/mo)',
+          plan: 'Pro Plus ($49/mo)',
           monthlyTraffic: 15000,
           aov: 75.00,
           aovLift: '+25.0%',
@@ -1912,7 +1910,7 @@ const server = http.createServer(async (req, res) => {
         current.stores.push(newStore);
         if (current.portfolioSummary) {
           current.portfolioSummary.totalManagedStores = current.stores.length;
-          current.portfolioSummary.monthlyRevShareEarned = (current.portfolioSummary.monthlyRevShareEarned || 0) + (199 * 0.20);
+          current.portfolioSummary.monthlyRevShareEarned = (current.portfolioSummary.monthlyRevShareEarned || 0) + (49 * 0.20);
         }
         writeJsonFile(AGENCY_FILE, current);
         res.writeHead(200, { 'Content-Type': 'application/json' });

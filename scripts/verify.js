@@ -149,8 +149,8 @@ setTimeout(async () => {
     const billingData = JSON.parse(billingRes.body);
     assert(billingData.status === 'ok' && Boolean(billingData.confirmationUrl), 'Shopify Billing confirmationUrl generated');
     assert(billingData.test === true, 'Billing API supports test: true for reviewer/dev store safety (Section 1.2.3)');
-    assert(billingData.trialDays === 7, '7-day free trial protection enforced (Section 1.2.3)');
-    assert(billingData.price === 99, 'Pricing matches Pro tier exactly (Section 1.2.2)');
+    assert(billingData.trialDays === 15, '15-day free trial protection enforced (Section 1.2.3)');
+    assert(billingData.price === 49, 'Pricing matches Pro tier exactly (Section 1.2.2)');
 
     // Check Cryptographic HMAC-SHA256 Webhook Verification (Section 1.1.5)
     process.env.SHOPIFY_API_SECRET = 'secret_audit_key_xyz';

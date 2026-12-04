@@ -8,7 +8,7 @@
 - **Product Name:** PulseMascot
 - **Tagline:** The emotional, gamified cart companion for Shopify 🛒✨
 - **Short Description:** Boost your Shopify store's Average Order Value (AOV) by +14.8% and reduce cart abandonment with an interactive, animated cart mascot that celebrates spending milestones and rescues exiting shoppers.
-- **Pricing:** Free Tier available, Paid plans starting at $79/mo (7-day free trial).
+- **Pricing:** Free Tier available, Paid plans starting at $19/mo (15-day free trial).
 - **Categories:** Ecommerce, Shopify, Marketing, Customer Retention, Gamification.
 - **Website Link:** `https://pulse-mascot.onrender.com`
 - **Shopify App Store Link:** `https://apps.shopify.com/pulse-mascot`

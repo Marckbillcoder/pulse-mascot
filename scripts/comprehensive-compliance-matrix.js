@@ -137,9 +137,9 @@ async function runScenarioMatrix() {
 
   // 1.2: Bill through the Shopify Billing API or Shopify App Pricing
   const testPlans = [
-    { name: 'Growth', price: 79, trial: 7 },
-    { name: 'Pro Plus', price: 199, trial: 7 },
-    { name: 'Enterprise', price: 499, trial: 7 }
+    { name: 'Growth', price: 19, trial: 15 },
+    { name: 'Pro Plus', price: 49, trial: 15 },
+    { name: 'Enterprise', price: 99, trial: 15 }
   ];
 
   for (const p of testPlans) {

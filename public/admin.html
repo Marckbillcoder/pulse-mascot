@@ -1214,7 +1214,7 @@
           <span style="display: flex; align-items: center; gap: 8px;">
             <span>🧠 AI Personalization &amp; Dynamic Copy Engine</span>
           </span>
-          <span class="pill" style="background: #e0e7ff; color: #4338ca; border-color: #c7d2fe; font-size: 11px;">Included in Pro Plus ($199/mo)</span>
+          <span class="pill" style="background: #e0e7ff; color: #4338ca; border-color: #c7d2fe; font-size: 11px;">Included in Pro Plus ($49/mo)</span>
         </div>
         <div class="card-subtitle">
           Generate high-converting milestone copy and calculate mathematically optimal tier thresholds based on your store's average order value.
@@ -1300,7 +1300,7 @@
           <span>Shopify Billing Subscription</span>
           <span style="font-size: 12px; color: var(--p-text-subdued);">Exclusively processed via Shopify Billing API</span>
         </div>
-        <div class="card-subtitle">Select your scaling tier. All plans protected with a 7-day risk-free trial.</div>
+        <div class="card-subtitle">Select your scaling tier. All paid plans protected with a 15-day risk-free trial.</div>
 
         <div id="billing-status-alert" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;"></div>
 
@@ -1310,25 +1310,25 @@
             <div class="plan-price">$0</div>
             <div class="plan-desc">1 Tier • Orb Persona • Basic Analytics</div>
           </div>
-          <div class="plan-box" data-plan="Growth" data-price="79">
+          <div class="plan-box" data-plan="Growth" data-price="19">
             <div class="plan-name">Growth</div>
-            <div class="plan-price">$79/mo</div>
+            <div class="plan-price">$19/mo</div>
             <div class="plan-desc">5 Personas • Multi-Tier • Exit Saver • Audio</div>
           </div>
-          <div class="plan-box" data-plan="Pro Plus" data-price="199">
+          <div class="plan-box" data-plan="Pro Plus" data-price="49">
             <div class="plan-name">Pro Plus 🚀</div>
-            <div class="plan-price" style="color: #4338ca;">$199/mo</div>
+            <div class="plan-price" style="color: #4338ca;">$49/mo</div>
             <div class="plan-desc">AI Personalization • Pixel Bridge • A/B Engine</div>
           </div>
-          <div class="plan-box" data-plan="Enterprise" data-price="499">
+          <div class="plan-box" data-plan="Enterprise" data-price="99">
             <div class="plan-name">Enterprise / Agency 👑</div>
-            <div class="plan-price" style="color: #b45309;">$499/mo</div>
+            <div class="plan-price" style="color: #b45309;">$99/mo</div>
             <div class="plan-desc">Multi-Store Portal • White-Label • WASM Functions</div>
           </div>
         </div>
 
         <div style="margin-top: 18px; font-size: 12px; color: var(--p-text-subdued); text-align: center; border-top: 1px solid var(--p-border); padding-top: 14px;">
-          ⚡ Usage-Based Scale: $0.05 per recovered cart after first 50/month. Billed transparently on your official Shopify invoice.
+          🛡️ All paid plans include a 15-day risk-free trial processed exclusively through your official Shopify Admin invoice. Cancel anytime.
         </div>
       </div>
 
@@ -2081,7 +2081,7 @@
       switchTab('billing');
       if (billingParam === 'approved') {
         const approvedPlan = urlParams.get('plan') || 'Growth';
-        const approvedPrice = urlParams.get('price') || '79';
+        const approvedPrice = urlParams.get('price') || '19';
         const msg = `🎉 Subscription active: ${approvedPlan} ($${approvedPrice}/mo) confirmed by Shopify!`;
         setBillingAlert('success', msg);
         showToast(msg);

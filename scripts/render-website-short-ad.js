@@ -542,7 +542,7 @@ function buildDirectorHtml(mode) {
           <div class="outro-sub">Gamified 3-tier cart milestones, 1-click exit recovery &amp; built-in A/B revenue proof for Shopify.</div>
           <div class="outro-features">
             <div class="outro-pill">✓ $0/mo Forever Free Tier</div>
-            <div class="outro-pill">✓ 7-Day Free Trial</div>
+            <div class="outro-pill">✓ 15-Day Free Trial</div>
             <div class="outro-pill">✓ 1-Click Theme App Embed</div>
             <div class="outro-pill">✓ 0 Invasive Data Scopes</div>
           </div>
@@ -554,7 +554,7 @@ function buildDirectorHtml(mode) {
     <div class="bottom-benefits">
       <div class="benefit-chip"><strong>✓</strong> Theme App Embed (0 Code)</div>
       <div class="benefit-chip"><strong>✓</strong> 0 Customer PII Scopes</div>
-      <div class="benefit-chip"><strong>✓</strong> Free Tier + 7-Day Trial</div>
+      <div class="benefit-chip"><strong>✓</strong> Free Tier + 15-Day Trial</div>
     </div>
   </div>
 
@@ -778,7 +778,7 @@ function buildDirectorHtml(mode) {
       once('s5_outro', () => {
         document.getElementById('adv-badge').textContent = 'PULSEMASCOT • SHOPIFY APP';
         document.getElementById('adv-title').textContent = 'Ready to Boost Storefront Conversions?';
-        document.getElementById('adv-sub').textContent = 'Start free at $0/mo or try paid tiers free for 7 days — 100% native Shopify Billing.';
+        document.getElementById('adv-sub').textContent = 'Start free at $0/mo or try paid tiers free for 15 days — 100% native Shopify Billing.';
         [1, 2, 3, 4].forEach(i => document.getElementById('step-' + i).classList.add('active'));
         document.getElementById('outro-overlay').classList.add('visible');
       });

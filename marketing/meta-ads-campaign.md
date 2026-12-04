@@ -95,7 +95,7 @@ PulseMascot takes 60 seconds to activate:
 2️⃣ Turn on App Embed in your Theme Editor  
 3️⃣ Choose your Free Shipping threshold  
 That's it. No coding, no theme edits, no external scripts slowing down your site.  
-Start your 7-day free trial on our Growth plan or keep the 100% Free Tier forever.
+Start your 15-day free trial on our Growth plan or keep the 100% Free Tier forever.
 
 **Headline:** Activate in 60 Seconds (Zero Code) ⏱️  
 **Description:** Free Forever plan available. Start seeing conversion lifts today.  

@@ -49,12 +49,11 @@
 | Plan | Price | Features Included | Trial Duration | Target Merchant |
 | :--- | :--- | :--- | :--- | :--- |
 | **Free Tier** | **$0 / month** | 1 Tier (Free Shipping Bar), Orb Persona, Basic Analytics | Forever Free | New stores & testing |
-| **Growth Plan** | **$79 / month** | All 5 Personas, Multi-Tier Gamification (3 Tiers), Exit-Intent Saver, Audio Chimes, Confetti | 7 Days Free Trial | Growing stores ($10k–$50k/mo) |
-| **Pro Plus Plan** | **$199 / month** | Everything in Growth + AI Copywriter & Threshold Elasticity Engine, Meta & TikTok Pixel Bridge, Empirical A/B Split Testing, 1-Click CSV Export | 7 Days Free Trial | High-volume stores ($50k+/mo) |
-| **Enterprise / Agency** | **$499 / month** | Everything in Pro Plus + Multi-Store Agency Command Center (up to 10 stores), 100% White-Label Branding, Shopify Functions (WASM), VIP SLA | 7 Days Free Trial | Shopify Plus & Agencies |
+| **Growth Plan** | **$19 / month** | All 5 Personas, Multi-Tier Gamification (3 Tiers), Exit-Intent Saver, Audio Chimes, Confetti | 15 Days Free Trial | Growing stores ($10k–$50k/mo) |
+| **Pro Plus Plan** | **$49 / month** | Everything in Growth + AI Copywriter & Threshold Elasticity Engine, Meta & TikTok Pixel Bridge, Empirical A/B Split Testing, 1-Click CSV Export | 15 Days Free Trial | High-volume stores ($50k+/mo) |
+| **Enterprise / Agency** | **$99 / month** | Everything in Pro Plus + Multi-Store Agency Command Center (up to 10 stores), 100% White-Label Branding, Shopify Functions (WASM), VIP SLA | 15 Days Free Trial | Shopify Plus & Agencies |
 
-*All paid tiers include a 7-day risk-free trial handled exclusively through the native Shopify Billing API (`appSubscriptionCreate`) with `test: true` enforced on development stores (Section 1.2.1 & 1.2.3).*
-*Optional Usage Scale: $0.05 per recovered cart after the first 50 recovered carts/month.*
+*All paid tiers include a 15-day risk-free trial handled exclusively through the native Shopify Billing API (`appSubscriptionCreate`) with `test: true` enforced on development stores (Section 1.2.1 & 1.2.3).*
 
 ---
 

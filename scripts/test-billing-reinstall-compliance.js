@@ -58,23 +58,23 @@ setTimeout(async () => {
 
   // 3. Approve Enterprise plan for Shop A via callback (with charge_id)
   const cbApprove = await request({
-    path: `/api/billing/callback?shop=${shopA}&plan=Enterprise&price=499&charge_id=43109908502`,
+    path: `/api/billing/callback?shop=${shopA}&plan=Enterprise&price=99&charge_id=43109908502`,
     method: 'GET',
     headers: { 'Accept': 'application/json' }
   });
-  check(cbApprove.status === 200 && JSON.parse(cbApprove.body).billing === 'approved', 'Shop A approves Enterprise ($499/mo) charge via callback');
+  check(cbApprove.status === 200 && JSON.parse(cbApprove.body).billing === 'approved', 'Shop A approves Enterprise ($99/mo) charge via callback');
 
   // 4. Verify per-shop isolation: Shop A is Enterprise, Shop B & global metrics remain Free Tier
   const mShopA = JSON.parse((await request({ path: `/api/metrics?shop=${shopA}`, method: 'GET' })).body);
   const mShopB = JSON.parse((await request({ path: `/api/metrics?shop=${shopB}`, method: 'GET' })).body);
   const mGlobal = JSON.parse((await request({ path: `/api/metrics`, method: 'GET' })).body);
-  check(mShopA.plan === 'Enterprise ($499/mo)' && mShopA.billingStatus === 'active', 'Shop A shows Enterprise ($499/mo) active after approval');
+  check(mShopA.plan === 'Enterprise ($99/mo)' && mShopA.billingStatus === 'active', 'Shop A shows Enterprise ($99/mo) active after approval');
   check(mShopB.plan === 'Free Tier ($0/mo)' && mShopB.billingStatus === 'inactive', 'Shop B remains isolated on Free Tier ($0/mo)');
   check(mGlobal.plan === 'Free Tier ($0/mo)', 'Global un-scoped /api/metrics does NOT leak Shop A paid plan');
 
   // 5. Simulate Charge Decline (callback missing charge_id)
   const cbDecline = await request({
-    path: `/api/billing/callback?shop=${shopDecline}&plan=Pro%20Plus&price=199`,
+    path: `/api/billing/callback?shop=${shopDecline}&plan=Pro%20Plus&price=49`,
     method: 'GET'
   });
   check(cbDecline.status === 302 && (cbDecline.headers.location || '').includes('billing=declined'), 'Declining charge (missing charge_id) redirects with billing=declined');
@@ -110,7 +110,7 @@ setTimeout(async () => {
 
   // 8. Verify app_subscriptions/update CANCELLED webhook also resets plan
   await request({
-    path: `/api/billing/callback?shop=${shopA}&plan=Growth&price=79&charge_id=55555`,
+    path: `/api/billing/callback?shop=${shopA}&plan=Growth&price=19&charge_id=55555`,
     method: 'GET',
     headers: { 'Accept': 'application/json' }
   });
@@ -144,7 +144,7 @@ setTimeout(async () => {
     path: '/api/billing/create',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' }
-  }, JSON.stringify({ plan: 'Growth', price: 79, shop: 'ii1zq0-gk.myshopify.com', idToken: 'invalid.jwt.token', test: true }));
+  }, JSON.stringify({ plan: 'Growth', price: 19, shop: 'ii1zq0-gk.myshopify.com', idToken: 'invalid.jwt.token', test: true }));
   const noLoopJson = JSON.parse(noLoopRes.body || '{}');
   check(
     noLoopRes.status === 400 &&
