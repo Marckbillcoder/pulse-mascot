@@ -5,11 +5,15 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const TEST_PORT = 3098;
+process.env.PORT = String(TEST_PORT);
+require('../server.js');
+
 const SECRET = Buffer.from('c2hwc3NfZDZhNDE0NjU5NDU0M2U3YWU4ODllZDBlNTRjYjM0YmU=', 'base64').toString('utf8');
 
 function request(options, body = null) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ hostname: 'localhost', port: 3000, ...options }, res => {
+    const req = http.request({ hostname: 'localhost', port: TEST_PORT, ...options }, res => {
       let data = '';
       res.on('data', chunk => { data += chunk; });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
@@ -33,7 +37,7 @@ function check(cond, label) {
   }
 }
 
-(async () => {
+setTimeout(async () => {
   console.log('\n======================================================');
   console.log('🧪 Section 1.2.2 Uninstall, Reinstall & Decline Audit');
   console.log('======================================================\n');
@@ -135,6 +139,33 @@ function check(cond, label) {
   const proofRes = await request({ path: '/proof-of-resolution', method: 'GET' });
   check(proofRes.status === 200 && proofRes.body.includes('id="section-1-2-2"'), 'Proof of Resolution page includes #section-1-2-2');
 
+  // 10. Regression Checks for Screencast 04-57-n4pe3-aawyh (No /admin/oauth/authorize loop & proper App Bridge breakout)
+  const noLoopRes = await request({
+    path: '/api/billing/create',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  }, JSON.stringify({ plan: 'Growth', price: 79, shop: 'ii1zq0-gk.myshopify.com', idToken: 'invalid.jwt.token', test: true }));
+  const noLoopJson = JSON.parse(noLoopRes.body || '{}');
+  check(
+    noLoopRes.status === 400 &&
+    !noLoopJson.confirmationUrl &&
+    !noLoopRes.body.includes('/admin/oauth/authorize'),
+    'Failed real-store billing creation NEVER returns /admin/oauth/authorize redirect loop'
+  );
+
+  const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const adminSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
+  check(
+    !serverSrc.includes("urn:shopify:params:oauth:token-type:id_token") &&
+    serverSrc.includes("urn:ietf:params:oauth:token-type:id_token"),
+    'Token exchange strictly uses valid RFC 8693 urn:ietf:params:oauth:token-type:id_token'
+  );
+  check(
+    adminSrc.includes("window.open(billData.confirmationUrl, '_top')") &&
+    !adminSrc.includes('window.shopify.open'),
+    'Admin UI uses official App Bridge v4 window.open(..., "_top") breakout'
+  );
+
   // Clean up test store entries from shops.json
   const shopsPath = path.join(__dirname, '..', 'data', 'shops.json');
   if (fs.existsSync(shopsPath)) {
@@ -147,5 +178,5 @@ function check(cond, label) {
   }
 
   console.log(`\nSection 1.2.2 Compliance Tests Passed: ${passed} / ${total}`);
-  if (passed !== total) process.exit(1);
-})();
+  process.exit(passed === total ? 0 : 1);
+}, 300);

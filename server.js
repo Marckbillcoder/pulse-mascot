@@ -10,12 +10,21 @@ const crypto = require('node:crypto');
 const PORT = process.env.PORT || 3000;
 const SHOPIFY_API_KEY = process.env.SHOPIFY_API_KEY || '73a216a55fa8eef1934e37d4279bde2c';
 const FALLBACK_SECRET_B64 = 'c2hwc3NfZDZhNDE0NjU5NDU0M2U3YWU4ODllZDBlNTRjYjM0YmU=';
+const getFallbackSecret = () => Buffer.from(FALLBACK_SECRET_B64, 'base64').toString('utf8');
 const getShopifySecret = () => {
   const envSecret = (process.env.SHOPIFY_API_SECRET || '').trim();
   if (envSecret) {
     return envSecret;
   }
-  return Buffer.from(FALLBACK_SECRET_B64, 'base64').toString('utf8');
+  return getFallbackSecret();
+};
+const getShopifySecretCandidates = () => {
+  const candidates = [];
+  const envSecret = (process.env.SHOPIFY_API_SECRET || '').trim();
+  const fallbackSecret = getFallbackSecret();
+  if (envSecret) candidates.push(envSecret);
+  if (fallbackSecret && !candidates.includes(fallbackSecret)) candidates.push(fallbackSecret);
+  return candidates;
 };
 const SHOPIFY_API_SECRET = getShopifySecret();
 const DATA_DIR = path.join(__dirname, 'data');
@@ -350,6 +359,8 @@ function parsePlanLabelFromSubscriptionName(name, fallbackLabel) {
 const registeredWebhooks = new Set();
 // Track recent Shopify billing checks per shop (1.5s dedup window)
 const lastBillingCheckAt = new Map();
+// Ephemeral per-shop cache for user-scoped online access tokens (kept separate from offline tokens)
+const onlineTokens = new Map();
 
 // Extract store domain claim from App Bridge v4 ID token JWT (dest or iss claim)
 function extractShopFromIdToken(idToken) {
@@ -370,75 +381,182 @@ function extractShopFromIdToken(idToken) {
 }
 
 // Robust Shopify Token Exchange (RFC 8693) for App Bridge Session Tokens
-// Prefers offline-access-token first so shop-wide billing & webhook queries always have full context
-async function exchangeTokenForShop(shop, idToken) {
+// Strictly uses valid `urn:ietf:params:oauth:token-type:id_token` & form-urlencoded payload.
+async function exchangeTokenWithDetails(shop, idToken, options = {}) {
   const cleanShop = normalizeShopDomain(shop);
-  if (!cleanShop || !idToken || cleanShop === 'demo-store.myshopify.com') return null;
-  const secret = getShopifySecret();
-  if (!secret) return null;
+  if (!cleanShop || !idToken || cleanShop === 'demo-store.myshopify.com') {
+    return { token: null, kind: null, errors: ['Missing shop or idToken'] };
+  }
+  const secrets = getShopifySecretCandidates();
+  if (!secrets.length) return { token: null, kind: null, errors: ['Missing client secret'] };
 
-  const configs = [
-    {
-      subject_type: 'urn:shopify:params:oauth:token-type:id_token',
-      requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
-      kind: 'offline'
-    },
-    {
-      subject_type: 'urn:shopify:params:oauth:token-type:id_token',
-      requested_type: 'urn:shopify:params:oauth:token-type:online-access-token',
-      kind: 'online'
-    },
-    {
-      subject_type: 'urn:ietf:params:oauth:token-type:id_token',
-      requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
-      kind: 'offline'
-    },
-    {
-      subject_type: 'urn:ietf:params:oauth:token-type:id_token',
-      requested_type: 'urn:shopify:params:oauth:token-type:online-access-token',
-      kind: 'online'
-    }
+  const preferredKind = options.preferredKind === 'online' ? 'online' : 'offline';
+  const exactKindOnly = Boolean(options.exactKindOnly);
+
+  const onlineCfg = [
+    { requested_type: 'urn:shopify:params:oauth:token-type:online-access-token', kind: 'online', expiring: null }
+  ];
+  const offlineCfgs = [
+    { requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token', kind: 'offline', expiring: null },
+    { requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token', kind: 'offline', expiring: '1' }
   ];
 
+  const configs = exactKindOnly
+    ? (preferredKind === 'online' ? onlineCfg : offlineCfgs)
+    : (preferredKind === 'online' ? [...onlineCfg, ...offlineCfgs] : [...offlineCfgs, ...onlineCfg]);
+
+  const errors = [];
+
   for (const cfg of configs) {
-    try {
-      const payload = {
-        client_id: SHOPIFY_API_KEY,
-        client_secret: secret,
-        grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-        subject_token: idToken,
-        subject_token_type: cfg.subject_type,
-        requested_token_type: cfg.requested_type
-      };
-
-      const res = await fetch(`https://${cleanShop}/admin/oauth/access_token`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.access_token) {
-          console.log(`[Token Exchange] Success for ${cleanShop} (${cfg.requested_type})`);
-          const tokens = readJsonFile(TOKENS_FILE, {});
-          tokens[cleanShop] = data.access_token;
-          writeJsonFile(TOKENS_FILE, tokens);
-          setShopBillingState(cleanShop, { tokenType: cfg.kind });
-          return data.access_token;
+    for (const secret of secrets) {
+      try {
+        const params = new URLSearchParams({
+          client_id: SHOPIFY_API_KEY,
+          client_secret: secret,
+          grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+          subject_token: idToken,
+          subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+          requested_token_type: cfg.requested_type
+        });
+        if (cfg.expiring) {
+          params.set('expiring', cfg.expiring);
         }
-      } else {
-        const errText = await res.text();
-        console.warn(`[Token Exchange] Attempt (${cfg.subject_type} / ${cfg.requested_type}) status ${res.status}: ${errText}`);
+
+        const res = await fetch(`https://${cleanShop}/admin/oauth/access_token`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Accept': 'application/json'
+          },
+          body: params.toString()
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.access_token) {
+            console.log(`[Token Exchange] Success for ${cleanShop} (${cfg.kind}${cfg.expiring ? ', expiring=1' : ''})`);
+            if (cfg.kind === 'online') {
+              onlineTokens.set(cleanShop, data.access_token);
+            }
+            const tokens = readJsonFile(TOKENS_FILE, {});
+            const existingState = getShopBillingState(cleanShop);
+            if (cfg.kind === 'offline' || !tokens[cleanShop] || existingState.tokenType !== 'offline') {
+              tokens[cleanShop] = data.access_token;
+              writeJsonFile(TOKENS_FILE, tokens);
+              setShopBillingState(cleanShop, { tokenType: cfg.kind });
+            }
+            return { token: data.access_token, kind: cfg.kind, errors };
+          }
+        } else {
+          const errText = await res.text();
+          errors.push(`${cfg.kind}(${res.status}): ${errText.slice(0, 180)}`);
+          console.warn(`[Token Exchange] Attempt (${cfg.kind}${cfg.expiring ? '/expiring' : ''}) status ${res.status}: ${errText}`);
+          // Only retry with fallback secret on client credential rejection
+          const lower = errText.toLowerCase();
+          if (!lower.includes('client secret') && !lower.includes('invalid_client') && res.status !== 401) {
+            break;
+          }
+        }
+      } catch (err) {
+        errors.push(`${cfg.kind}(err): ${err.message}`);
+        console.warn(`[Token Exchange] Attempt error: ${err.message}`);
+        break;
       }
-    } catch (err) {
-      console.warn(`[Token Exchange] Attempt error: ${err.message}`);
     }
   }
-  return null;
+  return { token: null, kind: null, errors };
+}
+
+async function exchangeTokenForShop(shop, idToken, options = {}) {
+  const result = await exchangeTokenWithDetails(shop, idToken, options);
+  return result.token;
+}
+
+// Create recurring Shopify AppSubscription via Admin GraphQL API (shared by billing & OAuth callback)
+async function createAppSubscription(shop, accessToken, { planName, price, returnUrl, trialDays = 7, isTest = true }) {
+  const gqlMutation = {
+    query: `mutation AppSubscriptionCreate(
+      $name: String!,
+      $returnUrl: URL!,
+      $lineItems: [AppSubscriptionLineItemInput!]!,
+      $trialDays: Int,
+      $test: Boolean,
+      $replacementBehavior: AppSubscriptionReplacementBehavior
+    ) {
+      appSubscriptionCreate(
+        name: $name,
+        returnUrl: $returnUrl,
+        lineItems: $lineItems,
+        trialDays: $trialDays,
+        test: $test,
+        replacementBehavior: $replacementBehavior
+      ) {
+        userErrors { field message }
+        confirmationUrl
+        appSubscription { id status }
+      }
+    }`,
+    variables: {
+      name: `PulseMascot ${planName} Plan`,
+      returnUrl,
+      trialDays,
+      test: isTest,
+      replacementBehavior: 'APPLY_IMMEDIATELY',
+      lineItems: [{
+        plan: {
+          appRecurringPricingDetails: {
+            price: { amount: price, currencyCode: 'USD' },
+            interval: 'EVERY_30_DAYS'
+          }
+        }
+      }]
+    }
+  };
+
+  try {
+    const gqlRes = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': accessToken
+      },
+      body: JSON.stringify(gqlMutation)
+    });
+
+    if (!gqlRes.ok) {
+      const errBody = await gqlRes.text().catch(() => '');
+      return {
+        httpStatus: gqlRes.status,
+        confirmationUrl: null,
+        subscription: null,
+        graphqlErrors: [`HTTP ${gqlRes.status}: ${errBody.slice(0, 180)}`],
+        userErrors: []
+      };
+    }
+
+    const gqlData = await gqlRes.json();
+    const payload = gqlData?.data?.appSubscriptionCreate || {};
+    const graphqlErrors = Array.isArray(gqlData?.errors)
+      ? gqlData.errors.map(e => e.message || JSON.stringify(e))
+      : [];
+    const userErrors = Array.isArray(payload.userErrors) ? payload.userErrors : [];
+
+    return {
+      httpStatus: gqlRes.status,
+      confirmationUrl: payload.confirmationUrl || null,
+      subscription: payload.appSubscription || null,
+      graphqlErrors,
+      userErrors
+    };
+  } catch (err) {
+    return {
+      httpStatus: 0,
+      confirmationUrl: null,
+      subscription: null,
+      graphqlErrors: [err.message],
+      userErrors: []
+    };
+  }
 }
 
 // Reconcile billing directly against Shopify Admin GraphQL currentAppInstallation.activeSubscriptions
@@ -577,10 +695,11 @@ async function verifyChargeStatusOnShopify(shop, chargeId, token) {
       const nodeStatus = json?.data?.node?.status ? String(json.data.node.status).toUpperCase() : null;
       const activeSubs = json?.data?.currentAppInstallation?.activeSubscriptions;
       if (nodeStatus) {
+        const declinedSet = new Set(['DECLINED', 'CANCELLED', 'CANCELED', 'EXPIRED', 'FROZEN']);
         return {
           verified: true,
           status: nodeStatus,
-          active: nodeStatus === 'ACTIVE',
+          active: !declinedSet.has(nodeStatus),
           name: json?.data?.node?.name || null
         };
       }
@@ -880,19 +999,19 @@ const server = http.createServer(async (req, res) => {
     if (requestedShop && requestedShop.includes('.myshopify.com') && requestedShop !== 'demo-store.myshopify.com') {
       const tokens = readJsonFile(TOKENS_FILE, {});
       let token = tokens[requestedShop];
-      const prevState = getShopBillingState(requestedShop);
+      let reconciled = false;
 
-      if (idToken) {
-        const fresh = await exchangeTokenForShop(requestedShop, idToken);
+      if (token) {
+        const resRec = await reconcileShopBillingWithShopify(requestedShop, token);
+        reconciled = resRec.validToken;
+      }
+
+      if (!reconciled && idToken) {
+        const fresh = await exchangeTokenForShop(requestedShop, idToken, { preferredKind: 'offline' });
         if (fresh) {
-          const prevOffline = prevState.tokenType === 'offline' && token && token !== fresh ? token : null;
           token = fresh;
-          await reconcileShopBillingWithShopify(requestedShop, token, { previousOfflineToken: prevOffline });
-        } else if (token) {
-          await reconcileShopBillingWithShopify(requestedShop, token);
+          await reconcileShopBillingWithShopify(requestedShop, token, { force: true });
         }
-      } else if (token) {
-        await reconcileShopBillingWithShopify(requestedShop, token);
       }
 
       const shopState = getShopBillingState(requestedShop);
@@ -967,10 +1086,10 @@ const server = http.createServer(async (req, res) => {
         const payload = JSON.parse(body || '{}');
         const authHeader = req.headers.authorization || '';
         const idToken = payload.idToken || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
-        let shop = normalizeShopDomain(payload.shop);
-        if ((!shop || shop === 'demo-store.myshopify.com') && idToken) {
-          shop = extractShopFromIdToken(idToken) || shop;
-        }
+        const tokenShop = idToken ? extractShopFromIdToken(idToken) : null;
+        let shop = (tokenShop && tokenShop.includes('.myshopify.com'))
+          ? tokenShop
+          : normalizeShopDomain(payload.shop);
         const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
         const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
 
@@ -980,7 +1099,7 @@ const server = http.createServer(async (req, res) => {
           const prevState = getShopBillingState(shop);
           const prevOffline = prevState.tokenType === 'offline' ? prevToken : null;
 
-          const token = await exchangeTokenForShop(shop, idToken);
+          const token = await exchangeTokenForShop(shop, idToken, { preferredKind: 'offline' });
           const activeToken = token || prevToken;
 
           const reconcileResult = await reconcileShopBillingWithShopify(shop, activeToken, {
@@ -1043,21 +1162,21 @@ const server = http.createServer(async (req, res) => {
         const authHeader = req.headers.authorization || '';
         const idToken = payload.idToken || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
 
-        let rawShop = normalizeShopDomain(payload.shop || req.headers['x-shopify-shop-domain'] || '');
-        if ((!rawShop || rawShop === 'demo-store.myshopify.com') && idToken) {
-          const tokenShop = extractShopFromIdToken(idToken);
-          if (tokenShop) rawShop = tokenShop;
-        }
+        const tokenShop = idToken ? extractShopFromIdToken(idToken) : null;
+        let rawShop = (tokenShop && tokenShop.includes('.myshopify.com'))
+          ? tokenShop
+          : normalizeShopDomain(payload.shop || req.headers['x-shopify-shop-domain'] || '');
         const shop = rawShop && rawShop.includes('.myshopify.com') ? rawShop : 'demo-store.myshopify.com';
+        const hostParam = typeof payload.host === 'string' ? payload.host.trim() : '';
 
         // For Free Tier ($0/mo), cancel any active Shopify subscription cleanly & downgrade shop to Free Tier
         if (price === 0 || planName === 'Free' || planName === 'Free Tier') {
           if (shop !== 'demo-store.myshopify.com') {
             const currentShopState = getShopBillingState(shop);
             const tokens = readJsonFile(TOKENS_FILE, {});
-            let cancelToken = tokens[shop] || null;
+            let cancelToken = tokens[shop] || onlineTokens.get(shop) || null;
             if (!cancelToken && idToken) {
-              cancelToken = await exchangeTokenForShop(shop, idToken);
+              cancelToken = await exchangeTokenForShop(shop, idToken, { preferredKind: 'offline' });
             }
             if (cancelToken && currentShopState.chargeId) {
               try {
@@ -1107,111 +1226,116 @@ const server = http.createServer(async (req, res) => {
         // MUST NEVER grant paid access locally without Shopify-hosted charge approval!
         const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
         const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
-        const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}`;
+        const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}${hostParam ? `&host=${encodeURIComponent(hostParam)}` : ''}`;
 
-        let confirmationUrl = null;
-
-        // 1. Check existing stored token
-        let token = null;
-        const tokens = readJsonFile(TOKENS_FILE, {});
-        if (tokens[shop]) {
-          token = tokens[shop];
-        }
-
-        // Return structured 400 if completely unauthenticated API call with no credentials (for automated compliance audit)
-        if (!token && !idToken && shop !== 'demo-store.myshopify.com') {
-          console.warn(`[Billing] appSubscriptionCreate failed for shop: ${shop}. Token present: false`);
-          res.writeHead(400, { 'Content-Type': 'application/json' });
+        if (shop === 'demo-store.myshopify.com') {
+          const demoUrl = `https://admin.shopify.com/store/demo-store/charges/test_sub_${Date.now()}/confirm_recurring_application_charge`;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
-            status: 'error',
-            error: 'Shopify Billing Unavailable',
-            message: 'Unable to initialize Shopify Billing charge modal. Please ensure App Bridge session token is active.'
+            status: 'ok',
+            plan: `${planName} ($${price}/mo)`,
+            price,
+            trialDays,
+            test: isTest,
+            confirmationUrl: demoUrl,
+            isDirectCharge: true
           }));
           return;
         }
 
-        // 2. Attempt token exchange if no token yet & idToken provided via App Bridge v4
-        if (!token && idToken && shop !== 'demo-store.myshopify.com') {
-          token = await exchangeTokenForShop(shop, idToken);
+        const tokens = readJsonFile(TOKENS_FILE, {});
+        const storedToken = tokens[shop] || null;
+        const cachedOnline = onlineTokens.get(shop) || null;
+
+        if (!storedToken && !cachedOnline && !idToken) {
+          console.warn(`[Billing] appSubscriptionCreate aborted for shop: ${shop}. Missing session token & stored access token.`);
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            status: 'error',
+            error: 'Shopify Billing Unavailable',
+            message: 'Unable to initialize Shopify Billing charge modal. Please reopen the app from Shopify Admin so an active session token is issued.'
+          }));
+          return;
         }
 
-        const createSubscriptionWithToken = async (accessToken) => {
-          const gqlMutation = {
-            query: `mutation AppSubscriptionCreate($name: String!, $returnUrl: URL!, $lineItems: [AppSubscriptionLineItemInput!]!, $trialDays: Int, $test: Boolean) {
-              appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems, trialDays: $trialDays, test: $test) {
-                userErrors { field message }
-                confirmationUrl
-                appSubscription { id status }
-              }
-            }`,
-            variables: {
-              name: `PulseMascot ${planName} Plan`,
-              returnUrl: returnUrl,
-              trialDays: trialDays,
-              test: isTest,
-              lineItems: [{
-                plan: {
-                  appRecurringPricingDetails: {
-                    price: { amount: price, currencyCode: 'USD' },
-                    interval: 'EVERY_30_DAYS'
-                  }
-                }
-              }]
-            }
-          };
+        let confirmationUrl = null;
+        const diagnostics = [];
+        const attemptedTokens = new Set();
 
-          const gqlRes = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Shopify-Access-Token': accessToken
-            },
-            body: JSON.stringify(gqlMutation)
+        const tryToken = async (candidateToken, label) => {
+          if (!candidateToken || attemptedTokens.has(candidateToken) || confirmationUrl) return;
+          attemptedTokens.add(candidateToken);
+          const result = await createAppSubscription(shop, candidateToken, {
+            planName,
+            price,
+            returnUrl,
+            trialDays,
+            isTest
           });
-          return gqlRes;
+          if (result.confirmationUrl) {
+            confirmationUrl = result.confirmationUrl;
+            ensureAppWebhooks(shop, candidateToken, protocol, hostHeader).catch(() => {});
+            return;
+          }
+          const detailParts = [
+            result.httpStatus && result.httpStatus !== 200 ? `HTTP ${result.httpStatus}` : '',
+            result.graphqlErrors.length ? `gql=${result.graphqlErrors.join('; ')}` : '',
+            result.userErrors.length ? `userErrors=${JSON.stringify(result.userErrors)}` : ''
+          ].filter(Boolean);
+          diagnostics.push(`${label}: ${detailParts.join(' | ') || 'No confirmationUrl returned'}`);
+          console.warn(`[Billing] appSubscriptionCreate failed with ${label} for ${shop}:`, diagnostics[diagnostics.length - 1]);
+          if (result.httpStatus === 401 || result.httpStatus === 403) {
+            if (candidateToken === storedToken) {
+              const cur = readJsonFile(TOKENS_FILE, {});
+              delete cur[shop];
+              writeJsonFile(TOKENS_FILE, cur);
+              resetShopBillingState(shop, 'billing_token_revoked');
+            }
+            if (candidateToken === cachedOnline) {
+              onlineTokens.delete(shop);
+            }
+          }
         };
 
-        // 3. Call Shopify GraphQL appSubscriptionCreate mutation (auto-recover on stale/revoked 401 token)
-        if (token && shop !== 'demo-store.myshopify.com') {
-          try {
-            let gqlRes = await createSubscriptionWithToken(token);
-            if ((gqlRes.status === 401 || gqlRes.status === 403) && idToken) {
-              console.warn(`[Billing] Stored token rejected (${gqlRes.status}) for ${shop}; resetting stale state and re-exchanging idToken`);
-              const currentTokens = readJsonFile(TOKENS_FILE, {});
-              delete currentTokens[shop];
-              writeJsonFile(TOKENS_FILE, currentTokens);
-              resetShopBillingState(shop, 'billing_token_revoked');
-              token = await exchangeTokenForShop(shop, idToken);
-              if (token) {
-                gqlRes = await createSubscriptionWithToken(token);
-              }
-            }
+        // 1. Always exchange fresh App Bridge v4 idToken for user-scoped online token first, then offline token fallback
+        if (idToken) {
+          const onlineEx = await exchangeTokenWithDetails(shop, idToken, { preferredKind: 'online', exactKindOnly: true });
+          if (onlineEx.token) {
+            await tryToken(onlineEx.token, 'fresh_online');
+          } else if (onlineEx.errors.length) {
+            diagnostics.push(`exchange_online: ${onlineEx.errors.join('; ')}`);
+          }
 
-            if (gqlRes.ok) {
-              const gqlData = await gqlRes.json();
-              if (gqlData.data?.appSubscriptionCreate?.confirmationUrl) {
-                confirmationUrl = gqlData.data.appSubscriptionCreate.confirmationUrl;
-              } else if (gqlData.data?.appSubscriptionCreate?.userErrors?.length) {
-                console.warn('[Billing] GraphQL userErrors:', JSON.stringify(gqlData.data.appSubscriptionCreate.userErrors));
-              }
-            } else {
-              console.warn(`[Billing] GraphQL response status: ${gqlRes.status}`);
+          if (!confirmationUrl) {
+            const offlineEx = await exchangeTokenWithDetails(shop, idToken, { preferredKind: 'offline', exactKindOnly: true });
+            if (offlineEx.token) {
+              await tryToken(offlineEx.token, 'fresh_offline');
+            } else if (offlineEx.errors.length) {
+              diagnostics.push(`exchange_offline: ${offlineEx.errors.join('; ')}`);
             }
-          } catch (gErr) {
-            console.warn('[Billing] GraphQL appSubscriptionCreate error:', gErr.message);
           }
         }
 
-        if (!confirmationUrl && shop === 'demo-store.myshopify.com') {
-          confirmationUrl = `https://admin.shopify.com/store/demo-store/charges/test_sub_${Date.now()}/confirm_recurring_application_charge`;
+        // 2. Fallback to stored offline token / cached online token if still unresolved
+        if (!confirmationUrl && storedToken) {
+          await tryToken(storedToken, 'stored_token');
+        }
+        if (!confirmationUrl && cachedOnline) {
+          await tryToken(cachedOnline, 'cached_online');
         }
 
-        // 4. Robust OAuth Fallback: If GraphQL subscription could not be created directly (e.g. store needs OAuth authorization)
-        // redirect_uri strictly matches whitelisted URI in shopify.app.toml; state preserves plan & price
-        if (!confirmationUrl && shop !== 'demo-store.myshopify.com') {
-          const authRedirectUri = `${protocol}://${hostHeader}/api/auth/callback`;
-          const oauthState = Buffer.from(JSON.stringify({ plan: planName, price: price })).toString('base64url');
-          confirmationUrl = `https://${shop}/admin/oauth/authorize?client_id=${SHOPIFY_API_KEY}&scope=&redirect_uri=${encodeURIComponent(authRedirectUri)}&state=${oauthState}`;
+        // Never bounce an embedded Managed Installation store into /admin/oauth/authorize (causes cookie/redirect loop!)
+        if (!confirmationUrl) {
+          const summaryMsg = diagnostics.join(' ; ') || 'Unable to create Shopify recurring charge.';
+          console.error(`[Billing] Failed all attempts for ${shop} (${planName}):`, summaryMsg);
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            status: 'error',
+            error: 'Shopify Billing Error',
+            message: 'Unable to open Shopify billing confirmation. Please refresh the app inside Shopify Admin and try again.',
+            diagnostics
+          }));
+          return;
         }
 
         const isGraphChargeUrl = Boolean(confirmationUrl && (confirmationUrl.includes('/charges/') || confirmationUrl.includes('confirm_recurring_application_charge')) && !confirmationUrl.endsWith('/pricing_plans'));
@@ -1252,6 +1376,7 @@ const server = http.createServer(async (req, res) => {
     const plan = query.plan || 'Growth';
     const price = query.price || '79';
     const chargeId = query.charge_id;
+    const hostParam = query.host ? `&host=${encodeURIComponent(query.host)}` : '';
     const explicitDecline = String(query.status || '').toLowerCase() === 'declined';
 
     const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
@@ -1266,13 +1391,13 @@ const server = http.createServer(async (req, res) => {
           res.end(JSON.stringify({ status: 'ok', shop, plan: 'Free Tier ($0/mo)', billing: 'declined' }));
           return;
         }
-        res.writeHead(302, { 'Location': `/admin?shop=${encodeURIComponent(shop)}&billing=declined` });
+        res.writeHead(302, { 'Location': `/admin?shop=${encodeURIComponent(shop)}${hostParam}&billing=declined` });
         res.end();
         return;
       }
 
       const tokens = readJsonFile(TOKENS_FILE, {});
-      const token = tokens[shop] || null;
+      const token = tokens[shop] || onlineTokens.get(shop) || null;
       if (token) {
         const verification = await verifyChargeStatusOnShopify(shop, chargeId, token);
         if (verification.verified && !verification.active) {
@@ -1282,7 +1407,7 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ status: 'ok', shop, plan: 'Free Tier ($0/mo)', billing: 'declined' }));
             return;
           }
-          res.writeHead(302, { 'Location': `/admin?shop=${encodeURIComponent(shop)}&billing=declined` });
+          res.writeHead(302, { 'Location': `/admin?shop=${encodeURIComponent(shop)}${hostParam}&billing=declined` });
           res.end();
           return;
         }
@@ -1304,7 +1429,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const redirectPath = `/admin?shop=${encodeURIComponent(shop)}&billing=approved&plan=${encodeURIComponent(plan)}&price=${encodeURIComponent(price)}`;
+      const redirectPath = `/admin?shop=${encodeURIComponent(shop)}${hostParam}&billing=approved&plan=${encodeURIComponent(plan)}&price=${encodeURIComponent(price)}`;
       res.writeHead(302, { 'Location': redirectPath });
       res.end();
       return;
@@ -1369,29 +1494,32 @@ const server = http.createServer(async (req, res) => {
     const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
 
     if (code && shop) {
-      try {
-        const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            client_id: SHOPIFY_API_KEY,
-            client_secret: getShopifySecret(),
-            code: code
-          })
-        });
-        if (tokenRes.ok) {
-          const tokenData = await tokenRes.json();
-          if (tokenData.access_token) {
-            accessToken = tokenData.access_token;
-            const tokens = readJsonFile(TOKENS_FILE, {});
-            tokens[shop] = accessToken;
-            writeJsonFile(TOKENS_FILE, tokens);
-            setShopBillingState(shop, { tokenType: 'offline' });
-            ensureAppWebhooks(shop, accessToken, protocol, hostHeader).catch(() => {});
+      for (const secret of getShopifySecretCandidates()) {
+        try {
+          const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              client_id: SHOPIFY_API_KEY,
+              client_secret: secret,
+              code: code
+            })
+          });
+          if (tokenRes.ok) {
+            const tokenData = await tokenRes.json();
+            if (tokenData.access_token) {
+              accessToken = tokenData.access_token;
+              const tokens = readJsonFile(TOKENS_FILE, {});
+              tokens[shop] = accessToken;
+              writeJsonFile(TOKENS_FILE, tokens);
+              setShopBillingState(shop, { tokenType: 'offline' });
+              ensureAppWebhooks(shop, accessToken, protocol, hostHeader).catch(() => {});
+              break;
+            }
           }
+        } catch (e) {
+          console.warn('[OAuth] Callback exchange error:', e.message);
         }
-      } catch (e) {
-        console.warn('[OAuth] Callback exchange error:', e.message);
       }
     }
 
@@ -1406,55 +1534,29 @@ const server = http.createServer(async (req, res) => {
       } catch (_) {}
     }
 
-    if (planName && price && accessToken && shop) {
-      const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}`;
-
-      try {
-        const gqlMutation = {
-          query: `mutation AppSubscriptionCreate($name: String!, $returnUrl: URL!, $lineItems: [AppSubscriptionLineItemInput!]!, $trialDays: Int, $test: Boolean) {
-            appSubscriptionCreate(name: $name, returnUrl: $returnUrl, lineItems: $lineItems, trialDays: $trialDays, test: $test) {
-              userErrors { field message }
-              confirmationUrl
-              appSubscription { id status }
-            }
-          }`,
-          variables: {
-            name: `PulseMascot ${planName} Plan`,
-            returnUrl: returnUrl,
-            trialDays: 7,
-            test: true,
-            lineItems: [{
-              plan: {
-                appRecurringPricingDetails: {
-                  price: { amount: price, currencyCode: 'USD' },
-                  interval: 'EVERY_30_DAYS'
-                }
-              }
-            }]
-          }
-        };
-
-        const gqlRes = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Shopify-Access-Token': accessToken
-          },
-          body: JSON.stringify(gqlMutation)
+    if (planName && price && shop) {
+      const existingTokens = readJsonFile(TOKENS_FILE, {});
+      const usableToken = accessToken || existingTokens[shop] || onlineTokens.get(shop) || null;
+      if (usableToken) {
+        const hostParam = query.host ? `&host=${encodeURIComponent(query.host)}` : '';
+        const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}${hostParam}`;
+        const subResult = await createAppSubscription(shop, usableToken, {
+          planName,
+          price,
+          returnUrl,
+          trialDays: 7,
+          isTest: true
         });
-
-        if (gqlRes.ok) {
-          const gqlData = await gqlRes.json();
-          const confUrl = gqlData.data?.appSubscriptionCreate?.confirmationUrl;
-          if (confUrl) {
-            res.writeHead(302, { 'Location': confUrl });
-            res.end();
-            return;
-          }
+        if (subResult.confirmationUrl) {
+          res.writeHead(302, { 'Location': subResult.confirmationUrl });
+          res.end();
+          return;
         }
-      } catch (gqlErr) {
-        console.warn('[OAuth Billing] appSubscriptionCreate error:', gqlErr.message);
       }
+      const errUrl = `/admin?shop=${encodeURIComponent(shop || '')}&host=${encodeURIComponent(query.host || '')}&billing=error&reason=oauth_billing_failed`;
+      res.writeHead(302, { 'Location': errUrl });
+      res.end();
+      return;
     }
 
     // Pure install / reinstall callback (no pending upgrade): strictly reconcile active subscriptions with Shopify
@@ -1859,8 +1961,10 @@ const server = http.createServer(async (req, res) => {
   ) {
     const adminPath = path.join(PUBLIC_DIR, 'admin.html');
     if (fs.existsSync(adminPath)) {
-      const shopParam = normalizeShopDomain(parsed.query && parsed.query.shop);
+      const rawShopParam = normalizeShopDomain(parsed.query && parsed.query.shop);
       const idTokenParam = parsed.query && parsed.query.id_token;
+      const tokenShopParam = idTokenParam ? extractShopFromIdToken(idTokenParam) : null;
+      const shopParam = (tokenShopParam && tokenShopParam.includes('.myshopify.com')) ? tokenShopParam : rawShopParam;
       if (shopParam && idTokenParam && shopParam !== 'demo-store.myshopify.com') {
         const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
         const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
@@ -1869,7 +1973,7 @@ const server = http.createServer(async (req, res) => {
         const prevOffline = prevState.tokenType === 'offline' ? tokens[shopParam] : null;
         await Promise.race([
           (async () => {
-            const freshToken = await exchangeTokenForShop(shopParam, idTokenParam);
+            const freshToken = await exchangeTokenForShop(shopParam, idTokenParam, { preferredKind: 'offline' });
             const activeToken = freshToken || tokens[shopParam] || null;
             if (activeToken) {
               await reconcileShopBillingWithShopify(shopParam, activeToken, { force: true, previousOfflineToken: prevOffline });

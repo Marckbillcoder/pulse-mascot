@@ -151,9 +151,9 @@
       <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 16px; font-size: 13px; color: #1e40af; line-height: 1.6;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
           <strong>Section 1.2.2: Implement Shopify App Pricing or the Shopify Billing API correctly</strong>
-          <span style="background: #bfdbfe; color: #1e3a8a; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px;">Reviewer Screencast</span>
+          <span style="background: #bfdbfe; color: #1e3a8a; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px;">Reviewer Screencasts 02-43 &amp; 04-57</span>
         </div>
-        <em>"When attempting to select a plan, we encountered a repeated error loop that prevented us from completing the selection. Refer to this screencast for context."</em>
+        <em>"When attempting to select a plan, we encountered a repeated error loop that prevented us from completing the selection." &bull; "The plan remains active after uninstalling the app." &bull; "We were met with a looping error when selecting a plan. See 04-57-n4pe3-aawyh.webm for context."</em>
       </div>
     </div>
 
@@ -259,7 +259,7 @@
     <div class="card" id="section-1-2-2">
       <div class="card-title">🔄 Resolution for Section 1.2.2: Charge Accept, Decline &amp; Uninstall/Reinstall Billing Reset</div>
       <p style="font-size: 13.5px; color: var(--p-text); line-height: 1.6; margin-bottom: 14px;">
-        In response to review screencast <code>02-43-6enzx-qmxdl.webm</code> (plan remaining active after uninstalling and reinstalling PulseMascot on <code>burapika.myshopify.com</code> / <code>ii1zq0-gk.myshopify.com</code>), we implemented multi-layer live Shopify Billing synchronization:
+        In response to review screencasts <code>02-43-6enzx-qmxdl.webm</code> (plan remaining active after uninstalling) and <code>04-57-n4pe3-aawyh.webm</code> (plan selection looping / cookie redirect on <code>burapika.myshopify.com</code> / <code>ii1zq0-gk.myshopify.com</code>), we resolved both Managed Installation billing redirection and per-shop subscription lifecycle synchronization:
       </p>
 
       <table class="diff-table">
@@ -271,6 +271,15 @@
           </tr>
         </thead>
         <tbody>
+          <tr>
+            <td><strong>Plan Selection Loop &amp; Token Exchange (Screencast 04-57-n4pe3-aawyh)</strong></td>
+            <td>1. <code>exchangeTokenForShop</code> attempted invalid <code>urn:shopify:params:oauth:token-type:id_token</code> requests first (causing <code>400 invalid_subject_token_type</code> and timeout delays) and skipped re-exchanging fresh online tokens when an offline token already existed.<br>2. Any failed mutation fell back to <code>/admin/oauth/authorize</code> during an embedded Managed Installation session, triggering browser cookie errors and looping back to <code>/admin</code>.<br>3. Frontend called nonexistent <code>window.shopify.open</code> and fell back to direct <code>window.top.location</code>.</td>
+            <td><strong>Direct Managed-Install Token Exchange &amp; App Bridge Navigation:</strong><br>
+              1. <strong>RFC 8693 Compliance:</strong> Uses strictly <code>urn:ietf:params:oauth:token-type:id_token</code> with <code>application/x-www-form-urlencoded</code>, preferring fresh user-scoped <code>online-access-token</code> first and automatically falling back to <code>offline-access-token</code> (plus <code>expiring=1</code>) and stored tokens.<br>
+              2. <strong>Zero Redirect Loops:</strong> Removed the legacy <code>/admin/oauth/authorize</code> redirect fallback from embedded billing flows so Managed Installation sessions never bounce or hit cookie errors.<br>
+              3. <strong>App Bridge v4 Breakout:</strong> Plan redirect strictly calls <code>window.open(confirmationUrl, '_top')</code> (intercepted by App Bridge <code>Navigation.redirect.remote</code>) and preserves <code>host</code> through <code>returnUrl</code>.
+            </td>
+          </tr>
           <tr>
             <td><strong>Uninstall &amp; Reinstall Reset (Screencast 02-43-6enzx-qmxdl)</strong></td>
             <td>Billing plan state was previously saved globally in <code>analytics.json</code>, and <code>shopify.app.toml</code> lacked an explicit <code>app/uninstalled</code> webhook declaration, causing the prior plan (<code>Enterprise $499/mo</code>) to remain visible after uninstalling and reinstalling.</td>

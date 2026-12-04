@@ -1302,6 +1302,8 @@
         </div>
         <div class="card-subtitle">Select your scaling tier. All plans protected with a 7-day risk-free trial.</div>
 
+        <div id="billing-status-alert" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;"></div>
+
         <div class="pricing-grid">
           <div class="plan-box active" data-plan="Free" data-price="0">
             <div class="plan-name">Free Tier</div>
@@ -1454,6 +1456,7 @@
     // URL Query & Global Store Parameter Resolution
     const urlParams = new URLSearchParams(window.location.search);
     const shopParam = urlParams.get('shop') || (window.shopify && window.shopify.config && window.shopify.config.shop) || '';
+    const hostParam = urlParams.get('host') || (window.shopify && window.shopify.config && window.shopify.config.host) || '';
     let activeShopDomain = shopParam;
     let cachedIdToken = null;
     if (activeShopDomain && document.getElementById('store-domain-pill')) {
@@ -1772,63 +1775,99 @@
     });
 
     // Shopify Billing API & App Pricing Plan Selector (Requirement 1.2.1 & 1.2.2)
+    function setBillingAlert(kind, msg) {
+      const box = document.getElementById('billing-status-alert');
+      if (!box) return;
+      if (!msg) {
+        box.style.display = 'none';
+        box.textContent = '';
+        return;
+      }
+      const styles = {
+        success: { bg: '#ecfdf5', border: '#a7f3d0', color: '#065f46' },
+        warning: { bg: '#fffbeb', border: '#fde68a', color: '#92400e' },
+        error: { bg: '#fef2f2', border: '#fecaca', color: '#991b1b' }
+      }[kind || 'warning'] || { bg: '#f8fafc', border: '#cbd5e1', color: '#334155' };
+      box.style.background = styles.bg;
+      box.style.border = `1px solid ${styles.border}`;
+      box.style.color = styles.color;
+      box.textContent = msg;
+      box.style.display = 'block';
+    }
+
+    let isProcessingPlan = false;
     document.querySelectorAll('.plan-box').forEach(box => {
       box.addEventListener('click', async () => {
+        if (isProcessingPlan) return;
+        isProcessingPlan = true;
+        setBillingAlert(null, '');
+
         const plan = box.getAttribute('data-plan');
         const price = parseInt(box.getAttribute('data-price') || '0', 10);
-
         const shop = activeShopDomain || shopParam || (new URLSearchParams(window.location.search)).get('shop') || '';
 
-        let idToken = cachedIdToken;
         try {
-          if (window.shopify && typeof window.shopify.idToken === 'function') {
-            idToken = await window.shopify.idToken();
-            cachedIdToken = idToken;
-          }
-        } catch (e) {
-          console.warn('Could not retrieve idToken:', e);
-        }
-
-        if (price === 0) {
+          let idToken = null;
           try {
+            if (window.shopify && typeof window.shopify.idToken === 'function') {
+              idToken = await window.shopify.idToken();
+              if (idToken) cachedIdToken = idToken;
+            }
+          } catch (e) {
+            console.warn('Could not retrieve fresh idToken:', e);
+          }
+          if (!idToken) idToken = cachedIdToken;
+
+          if (price === 0) {
             const headers = { 'Content-Type': 'application/json' };
             if (idToken) headers['Authorization'] = `Bearer ${idToken}`;
             await fetch('/api/billing/create', {
               method: 'POST',
               headers: headers,
-              body: JSON.stringify({ plan: 'Free', price: 0, shop: shop, idToken: idToken, test: true })
+              body: JSON.stringify({ plan: 'Free', price: 0, shop: shop, host: hostParam, idToken: idToken, test: true })
             });
             await fetchMetrics();
+            setBillingAlert('success', 'Switched to Free Tier ($0/mo). Any active recurring subscription has been cancelled.');
             showToast('Switched to Free Tier ($0/mo)');
-          } catch (_) {}
-          return;
-        }
+            return;
+          }
 
-        showToast(`Connecting to Shopify Billing for ${plan} ($${price}/mo)...`);
-        try {
+          showToast(`Connecting to Shopify Billing for ${plan} ($${price}/mo)...`);
           const headers = { 'Content-Type': 'application/json' };
           if (idToken) headers['Authorization'] = `Bearer ${idToken}`;
           const res = await fetch('/api/billing/create', {
             method: 'POST',
             headers: headers,
-            body: JSON.stringify({ plan: plan, price: price, shop: shop, idToken: idToken, test: true })
+            body: JSON.stringify({ plan: plan, price: price, shop: shop, host: hostParam, idToken: idToken, test: true })
           });
           const billData = await res.json();
-          if (billData && billData.confirmationUrl) {
+          if (res.ok && billData && billData.confirmationUrl) {
             showToast('Redirecting to Shopify Billing confirmation...');
-            // Strictly redirect outer frame to Shopify's native billing confirmation page
-            if (window.shopify && typeof window.shopify.open === 'function') {
-              window.shopify.open(billData.confirmationUrl, '_top');
-            } else if (window.top && window.top !== window) {
-              window.top.location.href = billData.confirmationUrl;
-            } else {
-              window.location.href = billData.confirmationUrl;
+            // Official Shopify App Bridge v4 top-level navigation breakout (app-bridge.js patches window.open(..., '_top') -> Navigation.redirect.remote)
+            try {
+              if (window.top && window.top !== window) {
+                window.open(billData.confirmationUrl, '_top');
+              } else {
+                window.location.href = billData.confirmationUrl;
+              }
+            } catch (_) {
+              if (window.top && window.top !== window) {
+                window.top.location.href = billData.confirmationUrl;
+              } else {
+                window.location.href = billData.confirmationUrl;
+              }
             }
           } else {
-            showToast(billData.message || billData.error || 'Failed to initialize Shopify Billing charge');
+            const errMsg = (billData && (billData.message || billData.error)) || 'Failed to initialize Shopify Billing charge';
+            setBillingAlert('error', errMsg);
+            showToast(errMsg);
           }
         } catch (err) {
-          showToast('Failed to initialize Shopify Billing charge');
+          const fallbackErr = 'Failed to initialize Shopify Billing charge. Please reload the app inside Shopify Admin.';
+          setBillingAlert('error', fallbackErr);
+          showToast(fallbackErr);
+        } finally {
+          isProcessingPlan = false;
         }
       });
     });
@@ -2036,17 +2075,30 @@
       });
     }
 
-    // Check if returning from Shopify Billing approval or decline (Section 1.2.2)
-    if (urlParams.get('billing') === 'approved') {
-      const approvedPlan = urlParams.get('plan') || 'Growth';
-      const approvedPrice = urlParams.get('price') || '79';
-      showToast(`🎉 Subscription active: ${approvedPlan} ($${approvedPrice}/mo) confirmed by Shopify!`);
-      const cleanUrl = window.location.pathname + (shopParam ? `?shop=${shopParam}` : '');
-      window.history.replaceState({}, document.title, cleanUrl);
-    } else if (urlParams.get('billing') === 'declined') {
-      showToast('Subscription charge was not approved. You remain on the Free Tier ($0/mo).');
-      const cleanUrl = window.location.pathname + (shopParam ? `?shop=${shopParam}` : '');
-      window.history.replaceState({}, document.title, cleanUrl);
+    // Check if returning from Shopify Billing approval, decline, or error (Section 1.2.2)
+    const billingParam = urlParams.get('billing');
+    if (billingParam) {
+      switchTab('billing');
+      if (billingParam === 'approved') {
+        const approvedPlan = urlParams.get('plan') || 'Growth';
+        const approvedPrice = urlParams.get('price') || '79';
+        const msg = `🎉 Subscription active: ${approvedPlan} ($${approvedPrice}/mo) confirmed by Shopify!`;
+        setBillingAlert('success', msg);
+        showToast(msg);
+      } else if (billingParam === 'declined') {
+        const msg = 'Subscription charge was not approved. You remain on the Free Tier ($0/mo) and can select another plan anytime.';
+        setBillingAlert('warning', msg);
+        showToast('Subscription charge was not approved. You remain on the Free Tier ($0/mo).');
+      } else if (billingParam === 'error') {
+        const msg = 'Unable to complete Shopify billing redirect. Please select your plan again or refresh the app inside Shopify Admin.';
+        setBillingAlert('error', msg);
+        showToast(msg);
+      }
+      const nextParams = new URLSearchParams();
+      if (shopParam) nextParams.set('shop', shopParam);
+      if (hostParam) nextParams.set('host', hostParam);
+      const qStr = nextParams.toString();
+      window.history.replaceState({}, document.title, window.location.pathname + (qStr ? `?${qStr}` : ''));
     }
 
     (async function bootstrapAdminDashboard() {
