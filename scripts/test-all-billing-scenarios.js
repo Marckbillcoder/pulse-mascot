@@ -241,7 +241,7 @@ setTimeout(async () => {
     check(aliasBill.status === 200 && aliasJson.isDirectCharge === true && aliasJson.trialDays === 15, 'Alias domain resolves via JWT dest, enforces 15-day trial & generates direct Shopify confirmationUrl');
     check(aliasJson.confirmationUrl.includes('/confirm_recurring_application_charge') && !aliasJson.confirmationUrl.includes('/oauth/authorize'), 'Confirmation URL is Shopify native billing modal (no /oauth/authorize)');
     const gqlCall = shopifyMockState.callLog.find(c => c.type === 'graphql' && c.query.includes('appSubscriptionCreate'));
-    check(gqlCall && gqlCall.shop === realShop && gqlCall.variables.returnUrl.includes(encodeURIComponent(testHost)), 'GraphQL mutation sent to canonical JWT shop & returnUrl preserves host param', JSON.stringify(gqlCall));
+    check(gqlCall && gqlCall.shop === realShop && gqlCall.variables.returnUrl.includes(encodeURIComponent(testHost)) && gqlCall.variables.returnUrl.includes('embedded=1'), 'GraphQL mutation sent to canonical JWT shop & returnUrl preserves host + embedded=1', JSON.stringify(gqlCall));
 
     // Scenario 3: Online token GraphQL Access Denied -> Automatic Offline Token Fallback
     console.log('\n--- Scenario 3: Online Denied -> Automatic Offline Token Fallback ---');
@@ -301,7 +301,7 @@ setTimeout(async () => {
     const subId = '771122334';
     shopifyMockState.activeSubscriptionsByShop.set(realShop, [{ id: `gid://shopify/AppSubscription/${subId}`, name: 'PulseMascot Enterprise Plan', status: 'ACTIVE', test: true }]);
     const cbApprove = await httpReq({ path: `/api/billing/callback?shop=${realShop}&plan=Enterprise&price=99&host=${encodeURIComponent(testHost)}&charge_id=${subId}`, method: 'GET' });
-    check(cbApprove.status === 302 && cbApprove.headers.location.includes('billing=approved') && cbApprove.headers.location.includes(`host=${encodeURIComponent(testHost)}`), 'Approve callback preserves host and sets billing=approved');
+    check(cbApprove.status === 302 && cbApprove.headers.location.includes('billing=approved') && cbApprove.headers.location.includes(`host=${encodeURIComponent(testHost)}`) && cbApprove.headers.location.includes('embedded=1'), 'Approve callback preserves host + embedded=1 and sets billing=approved');
     const mApproved = JSON.parse((await httpReq({ path: `/api/metrics?shop=${realShop}`, method: 'GET' })).body);
     check(mApproved.plan === 'Enterprise ($99/mo)' && mApproved.billingStatus === 'active', 'Metrics reflect active Enterprise ($99/mo) for approved store');
 
@@ -368,6 +368,45 @@ setTimeout(async () => {
     const errBillJson = JSON.parse(errBill.body);
     check(errBill.status === 400 && !errBillJson.confirmationUrl && !errBill.body.includes('/admin/oauth/authorize'), 'Validation/GraphQL error returns clean HTTP 400 without /oauth/authorize loop');
     shopifyMockState.mode = 'normal';
+
+    // Scenario 9B: Cold-Restart Free Downgrade (missing cached chargeId) + Stale Env Secret Webhook HMAC Recovery
+    console.log('\n--- Scenario 9B: Cold-Restart Free Downgrade & Stale Env Secret Webhook Verification ---');
+    const curShops = JSON.parse(fs.readFileSync(shopsPath, 'utf8') || '{}');
+    if (curShops[otherShop]) delete curShops[otherShop].chargeId;
+    fs.writeFileSync(shopsPath, JSON.stringify(curShops, null, 2));
+    shopifyMockState.callLog.length = 0;
+    const coldDownRes = await httpReq({
+      path: '/api/billing/create',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, JSON.stringify({ plan: 'Free', price: 0, shop: otherShop, idToken: makeTestJwt(otherShop), test: true }));
+    const coldCancelGql = shopifyMockState.callLog.find(c => c.type === 'graphql' && c.shop === otherShop && c.query.includes('appSubscriptionCancel'));
+    const mOtherAfterDown = JSON.parse((await httpReq({ path: `/api/metrics?shop=${otherShop}`, method: 'GET' })).body);
+    check(coldDownRes.status === 200 && Boolean(coldCancelGql) && mOtherAfterDown.plan === 'Free Tier ($0/mo)', 'Free Tier downgrade queries live activeSubscriptions & cancels even without cached chargeId');
+
+    process.env.SHOPIFY_API_SECRET = 'stale_wrong_env_secret_123';
+    const uninstallBody = JSON.stringify({ myshopify_domain: otherShop });
+    const validHmac = crypto.createHmac('sha256', VERIFIED_SECRET).update(uninstallBody, 'utf8').digest('base64');
+    const whValid = await httpReq({
+      path: '/api/webhooks/app/uninstalled',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-shopify-shop-domain': otherShop,
+        'x-shopify-hmac-sha256': validHmac
+      }
+    }, uninstallBody);
+    const whBad = await httpReq({
+      path: '/api/webhooks/app/uninstalled',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-shopify-shop-domain': otherShop,
+        'x-shopify-hmac-sha256': 'tampered_hmac_value=='
+      }
+    }, uninstallBody);
+    delete process.env.SHOPIFY_API_SECRET;
+    check(whValid.status === 200 && whBad.status === 401, 'Webhook HMAC verifies canonical fallback secret under stale env var & still rejects tampered HMAC with 401');
 
     // Scenario 10: Headless Chromium Real Embedded Admin Frame & DOM Click Test
     console.log('\n--- Scenario 10: Headless Chromium Embedded Admin Frame E2E ---');

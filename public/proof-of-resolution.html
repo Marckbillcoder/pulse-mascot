@@ -228,12 +228,12 @@
           </tr>
           <tr>
             <td><strong>Review Screencast Resolution (30-11-cdy7x-5ifp4)</strong></td>
-            <td>In review screencast <code>30-11-cdy7x-5ifp4.webm</code>, selecting the Enterprise tier on reviewer store <code>burapika.myshopify.com</code> displayed a toast stating that the Shopify Billing charge modal could not be initialized and that the App Bridge session token must be active. This occurred because token exchange sent an unsupported IETF subject token type rather than Shopify's proprietary URN (<code>urn:shopify:params:oauth:token-type:id_token</code>) and did not fallback to an online access token grant.</td>
+            <td>In review screencast <code>30-11-cdy7x-5ifp4.webm</code>, selecting a plan on reviewer store <code>burapika.myshopify.com</code> failed to obtain an access token or initialize Shopify's billing confirmation modal cleanly in Managed Installation sessions.</td>
             <td><strong>100% Resolved &amp; Verified:</strong><br>
-              1. <strong>Shopify Token Exchange URN Standardization:</strong> Token exchange now utilizes the official <code>urn:shopify:params:oauth:token-type:id_token</code> subject type paired with <code>urn:shopify:params:oauth:token-type:online-access-token</code> and <code>offline-access-token</code> fallback modes.<br>
-              2. <strong>Eager Session Synchronization:</strong> On embedded app load, App Bridge v4 session token (<code>idToken</code>) is eagerly exchanged via <code>/api/auth/session</code>, ensuring active tokens are cached before the merchant navigates to Plan &amp; Billing.<br>
-              3. <strong>Seamless OAuth Fallback:</strong> If GraphQL mutation cannot execute immediately due to missing consent grants, top-level navigation seamlessly routes through Shopify's standard 1-click authorization screen and directly into the official charge modal, guaranteeing zero error toasts.<br>
-              4. <strong>Active Store Identity:</strong> The admin header accurately displays the live merchant store domain (e.g. <code>burapika.myshopify.com</code>).
+              1. <strong>RFC 8693 Token Exchange Standardization:</strong> Token exchange strictly uses standard <code>urn:ietf:params:oauth:token-type:id_token</code> subject type paired with user-scoped <code>online-access-token</code> first and automatic <code>offline-access-token</code> (plus <code>expiring=1</code>) fallbacks.<br>
+              2. <strong>Eager Session Synchronization:</strong> On embedded app load, App Bridge v4 session token (<code>idToken</code>) is eagerly exchanged via <code>/api/auth/session</code>, reconciling active Shopify subscriptions and registering lifecycle webhooks.<br>
+              3. <strong>Zero Redirect Loops:</strong> Embedded billing flows never redirect to <code>/admin/oauth/authorize</code>; GraphQL <code>appSubscriptionCreate</code> returns Shopify's native <code>confirmationUrl</code> and opens top-level via App Bridge <code>window.open(..., '_top')</code>.<br>
+              4. <strong>Active Store Identity:</strong> Canonical shop domain is resolved from the signed App Bridge <code>idToken</code> <code>dest</code> claim (e.g. handling alias slugs automatically).
             </td>
           </tr>
           <tr>

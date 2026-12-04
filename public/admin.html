@@ -2094,11 +2094,14 @@
         setBillingAlert('error', msg);
         showToast(msg);
       }
-      const nextParams = new URLSearchParams();
-      if (shopParam) nextParams.set('shop', shopParam);
-      if (hostParam) nextParams.set('host', hostParam);
-      const qStr = nextParams.toString();
-      window.history.replaceState({}, document.title, window.location.pathname + (qStr ? `?${qStr}` : ''));
+      // Preserve billing feedback params while App Bridge v4 re-embeds from top-level callback
+      if (window.self !== window.top || !hostParam) {
+        const nextParams = new URLSearchParams();
+        if (shopParam) nextParams.set('shop', shopParam);
+        if (hostParam) nextParams.set('host', hostParam);
+        const qStr = nextParams.toString();
+        window.history.replaceState({}, document.title, window.location.pathname + (qStr ? `?${qStr}` : ''));
+      }
     }
 
     (async function bootstrapAdminDashboard() {

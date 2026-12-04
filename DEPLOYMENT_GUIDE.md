@@ -111,4 +111,4 @@ This guide provides end-to-end instructions for deploying the PulseMascot backen
 - [x] **Theme Embed**: Toggles cleanly in Shopify Theme Editor without modifying theme code.
 - [x] **A/B Split Test Engine**: Collects Variant A vs Variant B telemetry and computes conversion lift.
 - [x] **GDPR HMAC Verification**: `X-Shopify-Hmac-Sha256` verified for data privacy compliance.
-- [x] **Recurring Billing**: Integration endpoints for `Growth ($49/mo)` and `Pro ($99/mo)` plans.
+- [x] **Recurring Billing**: Integration endpoints for `Free ($0/mo)`, `Growth ($19/mo)`, `Pro Plus ($49/mo)`, and `Enterprise ($99/mo)` plans with a 15-day free trial.

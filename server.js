@@ -234,25 +234,26 @@ function predictOptimalPersona(category, demographic) {
 // Shopify Webhook HMAC Verification Helper
 function verifyShopifyWebhook(req, rawBody) {
   const hmac = req.headers['x-shopify-hmac-sha256'];
-  const secret = getShopifySecret();
-  if (!secret || !hmac) {
+  const secrets = getShopifySecretCandidates();
+  if (!secrets.length || !hmac) {
     return !process.env.RENDER && process.env.NODE_ENV !== 'production';
   }
-  try {
-    const generated = crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64');
-    const genBuf = Buffer.from(generated, 'utf8');
-    const hmacBuf = Buffer.from(hmac, 'utf8');
-    if (genBuf.length !== hmacBuf.length) return false;
-    return crypto.timingSafeEqual(genBuf, hmacBuf);
-  } catch (_) {
-    return false;
-  }
+  const hmacBuf = Buffer.from(hmac, 'utf8');
+  return secrets.some((secret) => {
+    try {
+      const generated = crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64');
+      const genBuf = Buffer.from(generated, 'utf8');
+      return genBuf.length === hmacBuf.length && crypto.timingSafeEqual(genBuf, hmacBuf);
+    } catch (_) {
+      return false;
+    }
+  });
 }
 
 // Shopify App Proxy HMAC-SHA256 Signature Verification Helper (Section 1.1.6)
 function verifyAppProxySignature(queryParams) {
-  const secret = getShopifySecret();
-  if (!secret || !queryParams || !queryParams.signature) {
+  const secrets = getShopifySecretCandidates();
+  if (!secrets.length || !queryParams || !queryParams.signature) {
     return !process.env.RENDER && process.env.NODE_ENV !== 'production';
   }
 
@@ -269,15 +270,23 @@ function verifyAppProxySignature(queryParams) {
     })
     .join('');
 
-  try {
-    const generated = crypto.createHmac('sha256', secret).update(message).digest('hex');
-    const genBuf = Buffer.from(generated, 'utf8');
-    const sigBuf = Buffer.from(signature, 'utf8');
-    if (genBuf.length !== sigBuf.length) return false;
-    return crypto.timingSafeEqual(genBuf, sigBuf);
-  } catch (_) {
-    return false;
-  }
+  const sigBuf = Buffer.from(signature, 'utf8');
+  return secrets.some((secret) => {
+    try {
+      const generated = crypto.createHmac('sha256', secret).update(message).digest('hex');
+      const genBuf = Buffer.from(generated, 'utf8');
+      return genBuf.length === sigBuf.length && crypto.timingSafeEqual(genBuf, sigBuf);
+    } catch (_) {
+      return false;
+    }
+  });
+}
+
+function getRequestProtocol(req, hostHeader) {
+  const xfProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (xfProto === 'https' || xfProto === 'http') return xfProto;
+  const h = String(hostHeader || '').toLowerCase();
+  return (h.includes('localhost') || h.includes('127.0.0.1')) ? 'http' : 'https';
 }
 
 // Normalize Shopify store domain
@@ -598,16 +607,6 @@ async function reconcileShopBillingWithShopify(shop, token, options = {}) {
     if (gqlRes.status === 401 || gqlRes.status === 403) {
       console.warn(`[Billing Reconcile] Token revoked/unauthorized (${gqlRes.status}) for ${cleanShop} — resetting plan to Free Tier`);
       const tokens = readJsonFile(TOKENS_FILE, {});
-      delete tokens[cleanShop];
-      writeJsonFile(TOKENS_FILE, tokens);
-      registeredWebhooks.delete(cleanShop);
-      lastBillingCheckAt.delete(cleanShop);
-      const state = resetShopBillingState(cleanShop, `http_${gqlRes.status}_revoked`);
-      return { validToken: false, reconciled: true, state };
-    }
-
-    if (gqlRes.status === 401 || gqlRes.status === 403) {
-      const tokens = readJsonFile(TOKENS_FILE, {});
       if (tokens[cleanShop] === token) {
         delete tokens[cleanShop];
         writeJsonFile(TOKENS_FILE, tokens);
@@ -615,7 +614,10 @@ async function reconcileShopBillingWithShopify(shop, token, options = {}) {
       if (onlineTokens.get(cleanShop) === token) {
         onlineTokens.delete(cleanShop);
       }
-      return { verified: false, status: 'TOKEN_REVOKED' };
+      registeredWebhooks.delete(cleanShop);
+      lastBillingCheckAt.delete(cleanShop);
+      const state = resetShopBillingState(cleanShop, `http_${gqlRes.status}_revoked`);
+      return { validToken: false, reconciled: true, state };
     }
     if (gqlRes.ok) {
       const json = await gqlRes.json();
@@ -1117,7 +1119,7 @@ const server = http.createServer(async (req, res) => {
           ? tokenShop
           : normalizeShopDomain(payload.shop);
         const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
-        const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
+        const protocol = getRequestProtocol(req, hostHeader);
 
         if (shop && idToken && shop !== 'demo-store.myshopify.com') {
           const tokens = readJsonFile(TOKENS_FILE, {});
@@ -1198,33 +1200,61 @@ const server = http.createServer(async (req, res) => {
           if (shop !== 'demo-store.myshopify.com') {
             const currentShopState = getShopBillingState(shop);
             const tokens = readJsonFile(TOKENS_FILE, {});
-            let cancelToken = tokens[shop] || onlineTokens.get(shop) || null;
+            let cancelToken = onlineTokens.get(shop) || tokens[shop] || null;
             if (!cancelToken && idToken) {
               cancelToken = await exchangeTokenForShop(shop, idToken, { preferredKind: 'offline' });
             }
-            if (cancelToken && currentShopState.chargeId) {
-              try {
-                const subGid = String(currentShopState.chargeId).startsWith('gid://')
+            const subIdsToCancel = new Set();
+            if (currentShopState.chargeId) {
+              subIdsToCancel.add(
+                String(currentShopState.chargeId).startsWith('gid://')
                   ? currentShopState.chargeId
-                  : `gid://shopify/AppSubscription/${currentShopState.chargeId}`;
-                const cancelMutation = `mutation AppSubscriptionCancel($id: ID!, $prorate: Boolean) {
-                  appSubscriptionCancel(id: $id, prorate: $prorate) {
-                    appSubscription { id status }
-                    userErrors { field message }
-                  }
-                }`;
-                await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
+                  : `gid://shopify/AppSubscription/${currentShopState.chargeId}`
+              );
+            }
+            if (cancelToken) {
+              // Also query live activeSubscriptions in case chargeId was cleared across server restarts
+              try {
+                const listSubRes = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
                   method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'X-Shopify-Access-Token': cancelToken
-                  },
-                  body: JSON.stringify({ query: cancelMutation, variables: { id: subGid, prorate: true } })
+                  headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': cancelToken },
+                  body: JSON.stringify({
+                    query: `query { currentAppInstallation { activeSubscriptions { id status } } }`
+                  })
                 });
-              } catch (cErr) {
-                console.warn('[Billing] appSubscriptionCancel error:', cErr.message);
+                if (listSubRes.ok) {
+                  const listJson = await listSubRes.json();
+                  const activeList = listJson?.data?.currentAppInstallation?.activeSubscriptions || [];
+                  activeList.forEach((s) => {
+                    if (s && s.id && String(s.status).toUpperCase() === 'ACTIVE') {
+                      subIdsToCancel.add(s.id);
+                    }
+                  });
+                }
+              } catch (_) {}
+
+              const cancelMutation = `mutation AppSubscriptionCancel($id: ID!, $prorate: Boolean) {
+                appSubscriptionCancel(id: $id, prorate: $prorate) {
+                  appSubscription { id status }
+                  userErrors { field message }
+                }
+              }`;
+              for (const subGid of subIdsToCancel) {
+                try {
+                  await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'X-Shopify-Access-Token': cancelToken
+                    },
+                    body: JSON.stringify({ query: cancelMutation, variables: { id: subGid, prorate: true } })
+                  });
+                } catch (cErr) {
+                  console.warn('[Billing] appSubscriptionCancel error:', cErr.message);
+                }
               }
             }
+            lastBillingCheckAt.delete(shop);
             resetShopBillingState(shop, 'merchant_selected_free_tier');
           } else {
             const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
@@ -1249,8 +1279,8 @@ const server = http.createServer(async (req, res) => {
         // For Paid Tiers (Growth, Pro, Pro Plus, Enterprise):
         // MUST NEVER grant paid access locally without Shopify-hosted charge approval!
         const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
-        const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
-        const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}${hostParam ? `&host=${encodeURIComponent(hostParam)}` : ''}`;
+        const protocol = getRequestProtocol(req, hostHeader);
+        const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}${hostParam ? `&host=${encodeURIComponent(hostParam)}&embedded=1` : ''}`;
 
         if (shop === 'demo-store.myshopify.com') {
           const demoUrl = `https://admin.shopify.com/store/demo-store/charges/test_sub_${Date.now()}/confirm_recurring_application_charge`;
@@ -1400,11 +1430,11 @@ const server = http.createServer(async (req, res) => {
     const plan = query.plan || 'Growth';
     const price = query.price || '19';
     const chargeId = query.charge_id;
-    const hostParam = query.host ? `&host=${encodeURIComponent(query.host)}` : '';
+    const hostParam = query.host ? `&host=${encodeURIComponent(query.host)}&embedded=1` : '';
     const explicitDecline = String(query.status || '').toLowerCase() === 'declined';
 
     const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
-    const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
+    const protocol = getRequestProtocol(req, hostHeader);
 
     if (shop !== 'demo-store.myshopify.com') {
       // Missing charge_id means merchant declined/cancelled on Shopify billing confirmation
@@ -1502,7 +1532,7 @@ const server = http.createServer(async (req, res) => {
     const shop = normalizeShopDomain(query.shop);
     if (shop && !query.code) {
       const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
-      const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
+      const protocol = getRequestProtocol(req, hostHeader);
       const redirectUri = `${protocol}://${hostHeader}/api/auth/callback`;
       const authUrl = `https://${shop}/admin/oauth/authorize?client_id=${SHOPIFY_API_KEY}&scope=&redirect_uri=${encodeURIComponent(redirectUri)}`;
       res.writeHead(302, { 'Location': authUrl });
@@ -1518,7 +1548,7 @@ const server = http.createServer(async (req, res) => {
     const shop = normalizeShopDomain(query.shop);
     let accessToken = null;
     const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
-    const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
+    const protocol = getRequestProtocol(req, hostHeader);
 
     if (code && shop) {
       for (const secret of getShopifySecretCandidates()) {
@@ -1994,7 +2024,7 @@ const server = http.createServer(async (req, res) => {
       const shopParam = (tokenShopParam && tokenShopParam.includes('.myshopify.com')) ? tokenShopParam : rawShopParam;
       if (shopParam && idTokenParam && shopParam !== 'demo-store.myshopify.com') {
         const hostHeader = req.headers.host || 'pulse-mascot.onrender.com';
-        const protocol = hostHeader.includes('localhost') ? 'http' : 'https';
+        const protocol = getRequestProtocol(req, hostHeader);
         const tokens = readJsonFile(TOKENS_FILE, {});
         const prevState = getShopBillingState(shopParam);
         const prevOffline = prevState.tokenType === 'offline' ? tokens[shopParam] : null;
