@@ -498,8 +498,8 @@ async function createAppSubscription(shop, accessToken, { planName, price, retur
     }`,
     variables: {
       name: `PulseMascot ${planName} Plan`,
-      returnUrl,
-      trialDays,
+      returnUrl: returnUrl,
+      trialDays: trialDays,
       test: isTest,
       replacementBehavior: 'APPLY_IMMEDIATELY',
       lineItems: [{
@@ -606,6 +606,17 @@ async function reconcileShopBillingWithShopify(shop, token, options = {}) {
       return { validToken: false, reconciled: true, state };
     }
 
+    if (gqlRes.status === 401 || gqlRes.status === 403) {
+      const tokens = readJsonFile(TOKENS_FILE, {});
+      if (tokens[cleanShop] === token) {
+        delete tokens[cleanShop];
+        writeJsonFile(TOKENS_FILE, tokens);
+      }
+      if (onlineTokens.get(cleanShop) === token) {
+        onlineTokens.delete(cleanShop);
+      }
+      return { verified: false, status: 'TOKEN_REVOKED' };
+    }
     if (gqlRes.ok) {
       const json = await gqlRes.json();
       const subs = json?.data?.currentAppInstallation?.activeSubscriptions;
@@ -690,6 +701,17 @@ async function verifyChargeStatusOnShopify(shop, chargeId, token) {
       },
       body: JSON.stringify({ query, variables: { id: gid } })
     });
+    if (gqlRes.status === 401 || gqlRes.status === 403) {
+      const tokens = readJsonFile(TOKENS_FILE, {});
+      if (tokens[cleanShop] === token) {
+        delete tokens[cleanShop];
+        writeJsonFile(TOKENS_FILE, tokens);
+      }
+      if (onlineTokens.get(cleanShop) === token) {
+        onlineTokens.delete(cleanShop);
+      }
+      return { verified: false, status: 'TOKEN_REVOKED' };
+    }
     if (gqlRes.ok) {
       const json = await gqlRes.json();
       const nodeStatus = json?.data?.node?.status ? String(json.data.node.status).toUpperCase() : null;
@@ -998,12 +1020,16 @@ const server = http.createServer(async (req, res) => {
 
     if (requestedShop && requestedShop.includes('.myshopify.com') && requestedShop !== 'demo-store.myshopify.com') {
       const tokens = readJsonFile(TOKENS_FILE, {});
-      let token = tokens[requestedShop];
+      let token = tokens[requestedShop] || onlineTokens.get(requestedShop) || null;
       let reconciled = false;
 
       if (token) {
         const resRec = await reconcileShopBillingWithShopify(requestedShop, token);
         reconciled = resRec.validToken;
+        if (!reconciled && onlineTokens.get(requestedShop) && onlineTokens.get(requestedShop) !== token) {
+          const onlRes = await reconcileShopBillingWithShopify(requestedShop, onlineTokens.get(requestedShop), { force: true });
+          reconciled = onlRes.validToken;
+        }
       }
 
       if (!reconciled && idToken) {
@@ -1397,21 +1423,24 @@ const server = http.createServer(async (req, res) => {
       }
 
       const tokens = readJsonFile(TOKENS_FILE, {});
-      const token = tokens[shop] || onlineTokens.get(shop) || null;
-      if (token) {
-        const verification = await verifyChargeStatusOnShopify(shop, chargeId, token);
-        if (verification.verified && !verification.active) {
-          resetShopBillingState(shop, `charge_${verification.status.toLowerCase()}`);
-          if (req.headers.accept && req.headers.accept.includes('application/json')) {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'ok', shop, plan: 'Free Tier ($0/mo)', billing: 'declined' }));
+      const candidateTokens = Array.from(new Set([tokens[shop], onlineTokens.get(shop)].filter(Boolean)));
+      for (const candidateToken of candidateTokens) {
+        const verification = await verifyChargeStatusOnShopify(shop, chargeId, candidateToken);
+        if (verification.verified) {
+          if (!verification.active) {
+            resetShopBillingState(shop, `charge_${verification.status.toLowerCase()}`);
+            if (req.headers.accept && req.headers.accept.includes('application/json')) {
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ status: 'ok', shop, plan: 'Free Tier ($0/mo)', billing: 'declined' }));
+              return;
+            }
+            res.writeHead(302, { 'Location': `/admin?shop=${encodeURIComponent(shop)}${hostParam}&billing=declined` });
+            res.end();
             return;
           }
-          res.writeHead(302, { 'Location': `/admin?shop=${encodeURIComponent(shop)}${hostParam}&billing=declined` });
-          res.end();
-          return;
+          ensureAppWebhooks(shop, candidateToken, protocol, hostHeader).catch(() => {});
+          break;
         }
-        ensureAppWebhooks(shop, token, protocol, hostHeader).catch(() => {});
       }
 
       const activePlanLabel = `${plan} ($${price}/mo)`;
