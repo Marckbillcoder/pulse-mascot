@@ -700,7 +700,7 @@
     <div class="header-actions">
       <a href="/agency" class="pill pill-gold" style="text-decoration: none; font-weight: 700;">🏢 Agency Portal</a>
       <button type="button" id="open-support-btn" class="pill" style="cursor: pointer; background: #fff;">💬 Help &amp; Support</button>
-      <a href="/api/export-csv" download="pulsemascot-attribution.csv" class="pill" style="text-decoration: none; font-weight: 600;">📥 Export CSV</a>
+      <a id="header-export-csv-link" href="/api/export-csv" download="pulsemascot-attribution.csv" class="pill" style="text-decoration: none; font-weight: 600;">📥 Export CSV</a>
       <span class="pill" id="store-domain-pill">Store: demo-store.myshopify.com</span>
       <span class="pill pill-green" id="active-plan-badge">Free Tier ($0/mo) • Active</span>
     </div>
@@ -729,11 +729,6 @@
         <span class="tab-icon">💳</span>
         <span>Plan &amp; Billing</span>
       </button>
-      <a href="/marketing" target="_blank" class="nav-tab-btn" style="text-decoration:none; margin-left:auto; background:linear-gradient(135deg, #eff6ff, #f5f3ff); color:#4338ca; border:1px solid #c7d2fe;">
-        <span class="tab-icon">🚀</span>
-        <span>Marketing &amp; Growth Kit</span>
-        <span class="tab-badge" style="background:#4338ca; color:#fff;">New</span>
-      </a>
     </nav>
 
     <!-- ================================================================= -->
@@ -742,29 +737,29 @@
     <div id="tab-setup" class="tab-pane active" role="tabpanel">
 
       <!-- Storefront Live Status Banner -->
-      <div class="banner">
+      <div class="banner" id="setup-live-banner">
         <div class="banner-text">
-          <span class="status-dot"></span>
+          <span class="status-dot" id="setup-status-dot"></span>
           <div>
-            <strong>Mascot is Active on your Online Store!</strong>
-            <div style="font-size: 13px; color: var(--p-text-subdued);">Shoppers can see your companion cheering their cart milestones and checkout rewards.</div>
+            <strong id="setup-banner-title">Launch PulseMascot in Your Shopify Theme Editor</strong>
+            <div id="setup-banner-sub" style="font-size: 13px; color: var(--p-text-subdued);">Enable the Store Mascot App Embed and set live cart goals in Theme Editor, then create matching discount codes.</div>
           </div>
         </div>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
           <a
+            id="theme-editor-link"
+            href="javascript:void(0)"
+            class="banner-btn"
+          >
+            🎨 Enable App Embed in Theme Editor →
+          </a>
+          <a
             href="/demo"
             target="_blank"
             rel="noopener noreferrer"
-            class="banner-btn"
-          >
-            🛍️ Test Live Mascot in Simulator (/demo) →
-          </a>
-          <a
-            id="theme-editor-link"
-            href="javascript:void(0)"
             class="banner-btn banner-btn-secondary"
           >
-            🎨 Open Shopify Theme Editor →
+            🛍️ Open Live Demo Simulator (/demo) →
           </a>
         </div>
       </div>
@@ -777,32 +772,32 @@
               <span>🚀 Merchant Quick Setup &amp; Onboarding Checklist</span>
             </div>
             <div class="card-subtitle" style="margin-bottom: 0;">
-              Follow these 3 simple steps to launch your gamified AOV milestone mascot.
+              Follow these 3 steps so your mascot and discount rewards work seamlessly on your live storefront.
             </div>
           </div>
-          <span class="pill pill-green">Step 2 of 3 Completed</span>
+          <span class="pill pill-green" id="onboarding-status-pill">Setup Checklist</span>
         </div>
         <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;">
-          <div style="border: 1px solid var(--p-border); border-radius: 10px; padding: 14px; background: #fff;">
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-              <span style="background: #ecfdf5; color: #065f46; font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">✓</span>
-              <strong style="font-size: 13px;">1. Theme App Embed</strong>
-            </div>
-            <div style="font-size: 12px; color: var(--p-text-subdued);">Enabled via Shopify Theme Editor. Zero theme liquid tampering, 100% clean uninstallation.</div>
-          </div>
           <div style="border: 1px solid #008060; border-radius: 10px; padding: 14px; background: #f0fdf4;">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-              <span style="background: #008060; color: #fff; font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">2</span>
-              <strong style="font-size: 13px; color: #065f46;">2. Configure Rewards</strong>
+              <span style="background: #008060; color: #fff; font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">1</span>
+              <strong style="font-size: 13px; color: #065f46;">1. Enable App Embed &amp; Save</strong>
             </div>
-            <div style="font-size: 12px; color: #065f46;">Choose your mascot character and set spending goals below to drive higher basket sizes.</div>
+            <div style="font-size: 12px; color: #065f46;">Click <strong>Enable App Embed in Theme Editor</strong> above, turn ON <em>Store Mascot Companion</em>, set your persona &amp; live thresholds, and click Save.</div>
           </div>
           <div style="border: 1px solid var(--p-border); border-radius: 10px; padding: 14px; background: #fff;">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-              <span style="background: #e2e8f0; color: #475569; font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">3</span>
-              <strong style="font-size: 13px;">3. Watch AOV Lift</strong>
+              <span style="background: #e2e8f0; color: #475569; font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">2</span>
+              <strong style="font-size: 13px;">2. Create Discount Codes</strong>
             </div>
-            <div style="font-size: 12px; color: var(--p-text-subdued);">Empirical A/B split testing proves statistical lift against control traffic automatically.</div>
+            <div style="font-size: 12px; color: var(--p-text-subdued);">Create matching codes (e.g. <code>FREESHIP</code>, <code>VIP15</code>, <code>SAVE10</code>) in Shopify Admin Discounts and pick any Tier 2 free gift product.</div>
+          </div>
+          <div style="border: 1px solid var(--p-border); border-radius: 10px; padding: 14px; background: #fff;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+              <span id="step3-badge-num" style="background: #e2e8f0; color: #475569; font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px;">3</span>
+              <strong style="font-size: 13px;">3. Track Live AOV Lift</strong>
+            </div>
+            <div id="step3-copy" style="font-size: 12px; color: var(--p-text-subdued);">Enable A/B split testing in Theme Editor to measure Mascot vs. Control performance in <strong>Sales &amp; Revenue</strong>.</div>
           </div>
         </div>
       </div>
@@ -952,7 +947,7 @@
                       <input class="form-input" type="text" id="cfg-tier2-code" value="FREEGIFT" />
                     </div>
                   </div>
-                  <div class="form-help">When cart reaches threshold, mascot automatically adds the complimentary gift item into the cart (set 0 to disable).</div>
+                  <div class="form-help">When cart reaches threshold, mascot adds the gift product selected in Theme Editor (use a $0 gift item or 100%-off code; set 0 to disable).</div>
                 </div>
 
                 <!-- Tier 3: VIP Discount -->
@@ -1029,7 +1024,7 @@
 
             <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; font-size: 12.5px; color: #1e40af; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
               <div>
-                <strong>Merchant Note:</strong> Ensure discount codes <code>FREESHIP</code>, <code>FREEGIFT</code>, <code>VIP15</code>, and <code>SAVE10</code> are created in your Shopify Admin discounts.
+                <strong>Merchant Note:</strong> Ensure matching discount codes (e.g. <code>FREESHIP</code>, <code>FREEGIFT</code>, <code>VIP15</code>, <code>SAVE10</code>) exist in Shopify Admin Discounts, and mirror your live goals in the <strong>Theme Editor App Embed</strong> settings.
               </div>
               <a id="shopify-discounts-link" href="javascript:void(0)" class="btn-primary" style="font-size: 12px; padding: 6px 14px; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
                 <span>⚡ Open Shopify Admin Discounts</span>
@@ -1193,7 +1188,7 @@
       <div class="card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
           <div class="card-title" style="margin-bottom: 0;">Recent Attributed Orders</div>
-          <a href="/api/export-csv" download="pulsemascot-attribution.csv" class="btn-secondary" style="font-size: 12px; padding: 6px 12px;">📥 Download CSV Report</a>
+          <a id="analytics-export-csv-link" href="/api/export-csv" download="pulsemascot-attribution.csv" class="btn-secondary" style="font-size: 12px; padding: 6px 12px;">📥 Download CSV Report</a>
         </div>
         <div class="card-subtitle">Real-time stream of recovered carts &amp; unlocked rewards across your store.</div>
 
@@ -1545,6 +1540,35 @@
       }
     }
 
+    function syncPreviewWidget() {
+      const mascot = document.getElementById('admin-mascot-preview');
+      if (!mascot) return;
+      const t1 = document.getElementById('cfg-tier1-val')?.value || '50';
+      const n1 = document.getElementById('cfg-tier1-name')?.value || 'Free Shipping';
+      const c1 = document.getElementById('cfg-tier1-code')?.value || '';
+      const t2 = document.getElementById('cfg-tier2-val')?.value || '80';
+      const n2 = document.getElementById('cfg-tier2-name')?.value || 'Mystery Gift 🎁';
+      const c2 = document.getElementById('cfg-tier2-code')?.value || '';
+      const t3 = document.getElementById('cfg-tier3-val')?.value || '120';
+      const n3 = document.getElementById('cfg-tier3-name')?.value || 'VIP 15% OFF 👑';
+      const c3 = document.getElementById('cfg-tier3-code')?.value || '';
+      const ec = document.getElementById('cfg-discount-code')?.value || 'SAVE10';
+      const ep = document.getElementById('cfg-discount-pct')?.value || '10%';
+      const sound = document.getElementById('cfg-sound')?.value || 'true';
+      mascot.setAttribute('enable-sound', sound);
+      mascot.setAttribute('tier1-threshold', t1);
+      mascot.setAttribute('tier1-reward', n1);
+      mascot.setAttribute('tier1-discount-code', c1);
+      mascot.setAttribute('tier2-threshold', t2);
+      mascot.setAttribute('tier2-reward', n2);
+      mascot.setAttribute('tier2-discount-code', c2);
+      mascot.setAttribute('tier3-threshold', t3);
+      mascot.setAttribute('tier3-reward', n3);
+      mascot.setAttribute('tier3-discount-code', c3);
+      mascot.setAttribute('exit-discount-code', ec);
+      mascot.setAttribute('exit-discount-percent', ep);
+    }
+
     // Interactive Character Picker Sync
     function selectPersona(persona) {
       document.querySelectorAll('.char-card').forEach(card => {
@@ -1556,6 +1580,11 @@
       const tag = document.getElementById('active-char-tag');
       if (tag) tag.textContent = `Active: ${persona.charAt(0).toUpperCase() + persona.slice(1)}`;
     }
+
+    ['cfg-sound', 'cfg-tier1-val', 'cfg-tier1-name', 'cfg-tier1-code', 'cfg-tier2-val', 'cfg-tier2-name', 'cfg-tier2-code', 'cfg-tier3-val', 'cfg-tier3-name', 'cfg-tier3-code', 'cfg-discount-code', 'cfg-discount-pct'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', syncPreviewWidget);
+    });
 
     document.querySelectorAll('.char-card').forEach(card => {
       card.addEventListener('click', () => {
@@ -1644,43 +1673,68 @@
 
           const orderDiff = a.orders - b.orders;
           const orderPct = b.orders > 0 ? (((orderDiff) / b.orders) * 100).toFixed(1) : '0.0';
-          document.getElementById('ab-lift-orders').textContent = `+${orderDiff} Orders (+${orderPct}%)`;
+          document.getElementById('ab-lift-orders').textContent = `${orderDiff >= 0 ? '+' : ''}${orderDiff} Orders (${orderDiff >= 0 ? '+' : ''}${orderPct}%)`;
 
-          const rateDiff = (a.rate - b.rate).toFixed(2);
-          document.getElementById('ab-lift-rate').textContent = `+${rateDiff}% (${data.abTest.conversionLift} Lift)`;
+          const rateDiff = Number((a.rate - b.rate).toFixed(2));
+          document.getElementById('ab-lift-rate').textContent = `${rateDiff >= 0 ? '+' : ''}${rateDiff.toFixed(2)}% (${data.abTest.conversionLift || '0.0%'} Lift)`;
 
-          const aovDiff = (a.aov - b.aov).toFixed(2);
+          const aovDiff = Number((a.aov - b.aov).toFixed(2));
           const aovPct = b.aov > 0 ? (((a.aov - b.aov) / b.aov) * 100).toFixed(1) : '0.0';
-          document.getElementById('ab-lift-aov').textContent = `+$${aovDiff} (+${aovPct}%)`;
+          document.getElementById('ab-lift-aov').textContent = `${aovDiff >= 0 ? '+' : '-'}$${Math.abs(aovDiff).toFixed(2)} (${aovDiff >= 0 ? '+' : ''}${aovPct}%)`;
 
-          const revDiff = (a.revenue - b.revenue).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          const revDiff = a.revenue - b.revenue;
+          const revFmt = Math.abs(revDiff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           const revPct = b.revenue > 0 ? (((a.revenue - b.revenue) / b.revenue) * 100).toFixed(1) : '0.0';
-          document.getElementById('ab-lift-rev').textContent = `+$${revDiff} (+${revPct}%)`;
+          document.getElementById('ab-lift-rev').textContent = `${revDiff >= 0 ? '+' : '-'}$${revFmt} (${revDiff >= 0 ? '+' : ''}${revPct}%)`;
 
-          document.getElementById('ab-lift-pill').textContent = `↑ ${data.abTest.conversionLift} Conversion Lift`;
-          document.getElementById('ab-rev-pill').textContent = `${data.abTest.revenueLift} Incremental`;
-          document.getElementById('ab-conf-pill').textContent = data.abTest.confidence || '99.4% Significant';
+          document.getElementById('ab-lift-pill').textContent = `↑ ${data.abTest.conversionLift || '0.0%'} Conversion Lift`;
+          document.getElementById('ab-rev-pill').textContent = `${data.abTest.revenueLift || '$0.00'} Incremental`;
+          document.getElementById('ab-conf-pill').textContent = data.abTest.confidence || 'Gathering Traffic';
+        }
+
+        const impressionsCount = Number(data.impressions || 0);
+        const bannerTitleEl = document.getElementById('setup-banner-title');
+        const bannerSubEl = document.getElementById('setup-banner-sub');
+        const onboardingPillEl = document.getElementById('onboarding-status-pill');
+        if (bannerTitleEl && bannerSubEl && onboardingPillEl) {
+          if (impressionsCount > 0) {
+            bannerTitleEl.textContent = 'Mascot is Live on Your Storefront ✓';
+            bannerSubEl.textContent = `${impressionsCount.toLocaleString()} storefront impressions recorded. Fine-tune thresholds or track A/B conversion lift below.`;
+            onboardingPillEl.textContent = 'Live Traffic Detected ✓';
+          } else {
+            bannerTitleEl.textContent = 'Finish Launching PulseMascot in Theme Editor';
+            bannerSubEl.textContent = 'Click Enable App Embed in Theme Editor, turn ON Store Mascot Companion, set your goals, and create matching Discount Codes.';
+            onboardingPillEl.textContent = 'Step 1 of 3: Enable Embed';
+          }
         }
 
         const feedEl = document.getElementById('event-feed');
         feedEl.innerHTML = '';
-        (data.recentEvents || []).slice(0, 5).forEach(evt => {
-          const item = document.createElement('div');
-          item.className = 'event-item';
-          const icon = evt.type === 'milestone' ? '🎁' : '🛒';
-          const badgeClass = evt.type === 'milestone' ? 'gift' : 'recover';
-          item.innerHTML = `
-            <div class="event-meta">
-              <div class="event-badge ${badgeClass}">${icon}</div>
-              <div>
-                <div style="font-weight: 600;">${evt.label}</div>
-                <div style="font-size: 11px; color: #6d7175;">${new Date(evt.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+        const events = Array.isArray(data.recentEvents) ? data.recentEvents : [];
+        if (events.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'padding: 18px; text-align: center; color: var(--p-text-subdued); font-size: 13px; border: 1px dashed var(--p-border); border-radius: 10px;';
+          empty.textContent = 'No live storefront reward events recorded yet. Enable the Theme App Embed on your storefront or click "Simulate 25 Shopper Visits" in Quick Setup to preview reports.';
+          feedEl.appendChild(empty);
+        } else {
+          events.slice(0, 5).forEach(evt => {
+            const item = document.createElement('div');
+            item.className = 'event-item';
+            const icon = evt.type === 'milestone' ? '🎁' : '🛒';
+            const badgeClass = evt.type === 'milestone' ? 'gift' : 'recover';
+            item.innerHTML = `
+              <div class="event-meta">
+                <div class="event-badge ${badgeClass}">${icon}</div>
+                <div>
+                  <div style="font-weight: 600;">${evt.label}</div>
+                  <div style="font-size: 11px; color: #6d7175;">${new Date(evt.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                </div>
               </div>
-            </div>
-            <div class="event-revenue">+$${Number(evt.revenue).toFixed(2)}</div>
-          `;
-          feedEl.appendChild(item);
-        });
+              <div class="event-revenue">+$${Number(evt.revenue).toFixed(2)}</div>
+            `;
+            feedEl.appendChild(item);
+          });
+        }
       } catch (err) {
         console.error('Failed to load metrics:', err);
       }
@@ -1688,7 +1742,8 @@
 
     async function fetchSettings() {
       try {
-        const shopQ = shopParam ? `?shop=${encodeURIComponent(shopParam)}` : '';
+        const targetShop = activeShopDomain || shopParam;
+        const shopQ = targetShop ? `?shop=${encodeURIComponent(targetShop)}` : '';
         const res = await fetch(`/api/settings${shopQ}`);
         const cfg = await res.json();
 
@@ -1716,6 +1771,7 @@
 
         document.getElementById('cfg-discount-code').value = typeof cfg.exitDiscountCode !== 'undefined' ? cfg.exitDiscountCode : 'SAVE10';
         document.getElementById('cfg-discount-pct').value = typeof cfg.exitDiscountPercent !== 'undefined' ? cfg.exitDiscountPercent : '10%';
+        syncPreviewWidget();
       } catch (_) {}
     }
 
@@ -1734,7 +1790,7 @@
       const t3Val = rawT3 === '' ? 0 : (isNaN(parseFloat(rawT3)) ? 0 : parseFloat(rawT3));
 
       const payload = {
-        shop: shopParam || '',
+        shop: activeShopDomain || shopParam || '',
         persona: document.getElementById('cfg-persona').value,
         enableSound: document.getElementById('cfg-sound').value === 'true',
         tier1Threshold: t1Val,
@@ -1768,7 +1824,12 @@
     document.getElementById('sim-traffic-btn').addEventListener('click', async () => {
       const btn = document.getElementById('sim-traffic-btn');
       btn.textContent = 'Simulating...';
-      await fetch('/api/simulate-traffic', { method: 'POST' });
+      const simShop = activeShopDomain || shopParam || '';
+      await fetch('/api/simulate-traffic', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shop: simShop })
+      });
       await fetchMetrics();
       showToast('Simulated 25 visits with live conversion attribution!');
       btn.textContent = '⚡ Simulate 25 Shopper Visits';
@@ -1896,7 +1957,7 @@
         tier1: 'Worldwide Delivery ⚡',
         tier2: 'Rare Drop Item 📦',
         tier3: 'Inner Circle 15% 🏴',
-        persona: 'boba'
+        persona: 'ghost'
       }
     };
 
@@ -1909,6 +1970,7 @@
         document.getElementById('cfg-tier2-name').value = p.tier2;
         document.getElementById('cfg-tier3-name').value = p.tier3;
         selectPersona(p.persona);
+        syncPreviewWidget();
         btn.style.borderColor = '#008060';
         btn.style.color = '#008060';
         showToast(`Loaded ${key.toUpperCase()} tone preset!`);
@@ -1958,6 +2020,7 @@
       document.getElementById('cfg-tier2-name').value = lastCalculatedTiers.tier2.reward;
       document.getElementById('cfg-tier3-val').value = lastCalculatedTiers.tier3.threshold;
       document.getElementById('cfg-tier3-name').value = lastCalculatedTiers.tier3.reward;
+      syncPreviewWidget();
       switchTab('setup');
       showToast('Applied AI thresholds! Click "Save Changes" to publish.');
     });
@@ -1985,8 +2048,13 @@
             <span>${copy}</span>
             <button type="button" class="btn-secondary" style="font-size: 11px; padding: 3px 8px; margin-left: 8px;">Use This</button>
           `;
-          item.querySelector('button').addEventListener('click', () => {
-            showToast(`Selected copy: "${copy}"`);
+          item.querySelector('button').addEventListener('click', async () => {
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(copy);
+              }
+            } catch (_) {}
+            showToast(`Copied nudge to clipboard: "${copy}"`);
           });
           resultsEl.appendChild(item);
         });
@@ -1996,42 +2064,52 @@
       btn.textContent = '🪄 Generate Persuasive Copy';
     });
 
-    // Dynamic Theme Editor & Discounts Deep Links
+    // Dynamic Theme Editor, Discounts & CSV Deep Links
     const themeEditorLink = document.getElementById('theme-editor-link');
     const shopifyDiscountsLink = document.getElementById('shopify-discounts-link');
     const discountsModal = document.getElementById('discounts-modal');
-    const isLiveShop = shopParam && shopParam.includes('.myshopify.com') && !shopParam.startsWith('demo-store');
+    const headerExportCsvLink = document.getElementById('header-export-csv-link');
+    const analyticsExportCsvLink = document.getElementById('analytics-export-csv-link');
+    const APP_EMBED_ACTIVATE_ID = encodeURIComponent('01a12a3a-04d3-79c1-8fa8-b9934249b95f/mascot');
+    let resolvedStoreSlug = '';
 
-    if (isLiveShop) {
-      const storeSlug = shopParam.replace('.myshopify.com', '');
-      if (themeEditorLink) {
-        themeEditorLink.href = `https://admin.shopify.com/store/${storeSlug}/themes/current/editor?context=apps`;
-        themeEditorLink.target = '_blank';
+    function updateStoreLinks(domain) {
+      const clean = (domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+      const isLive = Boolean(clean && clean.includes('.myshopify.com') && !clean.startsWith('demo-store'));
+      if (isLive) {
+        resolvedStoreSlug = clean.replace('.myshopify.com', '');
+        if (themeEditorLink) {
+          themeEditorLink.href = `https://admin.shopify.com/store/${resolvedStoreSlug}/themes/current/editor?context=apps&activateAppId=${APP_EMBED_ACTIVATE_ID}`;
+          themeEditorLink.target = '_blank';
+          themeEditorLink.rel = 'noopener noreferrer';
+        }
+        if (shopifyDiscountsLink) {
+          shopifyDiscountsLink.href = `https://admin.shopify.com/store/${resolvedStoreSlug}/discounts`;
+          shopifyDiscountsLink.target = '_blank';
+          shopifyDiscountsLink.rel = 'noopener noreferrer';
+        }
+        const csvHref = `/api/export-csv?shop=${encodeURIComponent(clean)}`;
+        if (headerExportCsvLink) headerExportCsvLink.href = csvHref;
+        if (analyticsExportCsvLink) analyticsExportCsvLink.href = csvHref;
       }
-      if (shopifyDiscountsLink) {
-        shopifyDiscountsLink.href = `https://admin.shopify.com/store/${storeSlug}/discounts`;
-        shopifyDiscountsLink.target = '_blank';
-      }
-    } else {
-      if (themeEditorLink) {
-        themeEditorLink.addEventListener('click', (e) => {
-          e.preventDefault();
-          const customShop = prompt('Enter your live Shopify store domain (e.g. my-store.myshopify.com):');
-          if (customShop && customShop.trim()) {
-            const cleanSlug = customShop.trim().replace(/^https?:\/\//, '').replace('.myshopify.com', '').split('/')[0];
-            window.open(`https://admin.shopify.com/store/${cleanSlug}/themes/current/editor?context=apps`, '_blank');
-          } else {
-            showToast('For local testing without a live store, click "Test Live Mascot in Simulator (/demo)"!');
-          }
-        });
-      }
+    }
 
-      if (shopifyDiscountsLink) {
-        shopifyDiscountsLink.addEventListener('click', (e) => {
-          e.preventDefault();
-          if (discountsModal) discountsModal.style.display = 'flex';
-        });
-      }
+    updateStoreLinks(activeShopDomain || shopParam);
+
+    if (themeEditorLink) {
+      themeEditorLink.addEventListener('click', (e) => {
+        if (resolvedStoreSlug) return;
+        e.preventDefault();
+        if (discountsModal) discountsModal.style.display = 'flex';
+      });
+    }
+
+    if (shopifyDiscountsLink) {
+      shopifyDiscountsLink.addEventListener('click', (e) => {
+        if (resolvedStoreSlug) return;
+        e.preventDefault();
+        if (discountsModal) discountsModal.style.display = 'flex';
+      });
     }
 
     // Discounts Modal Actions
@@ -2106,6 +2184,7 @@
 
     (async function bootstrapAdminDashboard() {
       await initAppBridgeSession();
+      updateStoreLinks(activeShopDomain || shopParam);
       await Promise.all([fetchMetrics(), fetchSettings()]);
     })();
   </script>

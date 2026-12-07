@@ -413,7 +413,7 @@
       return `Wait! Don't leave empty-handed 🥺 Take ${this.exitDiscountPercent} OFF with code ${this.exitDiscountCode}!`;
     }
     get appName() { return this.getAttribute('app-name') || 'PulseMascot'; }
-    get brandUrl() { return this.getAttribute('brand-url') || 'https://shopify.com'; }
+    get brandUrl() { return this.getAttribute('brand-url') || 'https://apps.shopify.com/pulsemascot'; }
     get showBranding() {
       const a = this.getAttribute('show-branding');
       return a === null ? true : String(a).toLowerCase() !== 'false';

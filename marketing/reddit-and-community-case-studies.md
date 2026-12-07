@@ -85,7 +85,7 @@ In a 14,000 session split test:
 **Tweet 6:**  
 We just pushed it live to the Shopify App Store as **PulseMascot**.  
 There’s a 100% Free Forever tier for new stores.  
-Check it out here: `https://apps.shopify.com/pulse-mascot`  
+Check it out here: `https://apps.shopify.com/pulsemascot`  
 RT if you think ecommerce needs more personality!
 
 ---

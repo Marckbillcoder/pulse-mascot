@@ -238,10 +238,16 @@ setTimeout(async () => {
   const shopsPath = path.join(__dirname, '..', 'data', 'shops.json');
   const tokensPath = path.join(__dirname, '..', 'data', 'tokens.json');
   const tokenMetaPath = path.join(__dirname, '..', 'data', 'token-meta.json');
+  const shopAnalyticsPath = path.join(__dirname, '..', 'data', 'shop-analytics.json');
+  const settingsPath = path.join(__dirname, '..', 'data', 'settings.json');
   const origShops = fs.existsSync(shopsPath) ? fs.readFileSync(shopsPath, 'utf8') : '{}';
   const origTokens = fs.existsSync(tokensPath) ? fs.readFileSync(tokensPath, 'utf8') : '{}';
   const hadTokenMeta = fs.existsSync(tokenMetaPath);
   const origTokenMeta = hadTokenMeta ? fs.readFileSync(tokenMetaPath, 'utf8') : null;
+  const hadShopAnalytics = fs.existsSync(shopAnalyticsPath);
+  const origShopAnalytics = hadShopAnalytics ? fs.readFileSync(shopAnalyticsPath, 'utf8') : null;
+  const hadSettings = fs.existsSync(settingsPath);
+  const origSettings = hadSettings ? fs.readFileSync(settingsPath, 'utf8') : null;
 
   try {
     console.log('\n======================================================================');
@@ -506,6 +512,31 @@ setTimeout(async () => {
       'API 2026-10 webhookSubscriptionCreate uses WebhookSubscriptionInput.uri without deprecated endpoint field'
     );
 
+    // Scenario 9D: Strict Per-Shop Analytics & Settings Isolation
+    console.log('\n--- Scenario 9D: Multi-Tenant Analytics & Settings Isolation ---');
+    const brandA = 'isolated-brand-a.myshopify.com';
+    const brandB = 'isolated-brand-b.myshopify.com';
+    const mAInit = JSON.parse((await httpReq({ path: `/api/metrics?shop=${brandA}`, method: 'GET' })).body);
+    check(mAInit.attributedRevenue === 0 && mAInit.impressions === 0, 'New live store starts cleanly at $0.00 revenue & 0 impressions (no leaked demo numbers)');
+
+    await httpReq({
+      path: '/api/telemetry',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, JSON.stringify({ shop: brandA, type: 'milestone', label: 'Tier 1 Unlocked', revenue: 75 }));
+    const mAAfter = JSON.parse((await httpReq({ path: `/api/metrics?shop=${brandA}`, method: 'GET' })).body);
+    const mBAfter = JSON.parse((await httpReq({ path: `/api/metrics?shop=${brandB}`, method: 'GET' })).body);
+    check(mAAfter.attributedRevenue === 75 && mBAfter.attributedRevenue === 0, 'Storefront telemetry updates only target shop without leaking to other stores');
+
+    await httpReq({
+      path: '/api/settings',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, JSON.stringify({ shop: brandA, persona: 'ghost', tier1Threshold: 99 }));
+    const sA = JSON.parse((await httpReq({ path: `/api/settings?shop=${brandA}`, method: 'GET' })).body);
+    const sB = JSON.parse((await httpReq({ path: `/api/settings?shop=${brandB}`, method: 'GET' })).body);
+    check(sA.persona === 'ghost' && sA.tier1Threshold === 99 && sB.persona === 'orb' && sB.tier1Threshold === 50, 'Storefront settings save per shop cleanly without overwriting other stores defaults');
+
     // Scenario 10: Headless Chromium Real Embedded Admin Frame & DOM Click Test
     console.log('\n--- Scenario 10: Headless Chromium Embedded Admin Frame E2E ---');
     const userDataDir = path.join(process.cwd(), 'temp_e2e_chrome_' + Date.now());
@@ -741,6 +772,16 @@ setTimeout(async () => {
       fs.writeFileSync(tokenMetaPath, origTokenMeta, 'utf8');
     } else if (fs.existsSync(tokenMetaPath)) {
       fs.unlinkSync(tokenMetaPath);
+    }
+    if (hadShopAnalytics && origShopAnalytics !== null) {
+      fs.writeFileSync(shopAnalyticsPath, origShopAnalytics, 'utf8');
+    } else if (fs.existsSync(shopAnalyticsPath)) {
+      fs.unlinkSync(shopAnalyticsPath);
+    }
+    if (hadSettings && origSettings !== null) {
+      fs.writeFileSync(settingsPath, origSettings, 'utf8');
+    } else if (fs.existsSync(settingsPath)) {
+      fs.unlinkSync(settingsPath);
     }
     process.exit(passed === total ? 0 : 1);
   }

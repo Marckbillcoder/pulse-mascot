@@ -1,6 +1,6 @@
 # Meta & Instagram Ads Campaign Kit: PulseMascot
 **Target Audience:** Shopify Store Owners, DTC Founders, Ecommerce Directors, Dropshippers ($50k - $5M/yr ARR)  
-**Objective:** App Installs (Shopify App Store link: `https://apps.shopify.com/pulse-mascot`)  
+**Objective:** App Installs (Shopify App Store link: `https://apps.shopify.com/pulsemascot`)  
 **Recommended Budget:** $20 - $50/day test budget per ad set, 3x target ROAS on paid plan conversions.
 
 ---

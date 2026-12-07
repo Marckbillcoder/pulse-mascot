@@ -17,7 +17,7 @@ I noticed {{ClientName}} uses a standard announcement bar for their {{FreeShippi
 
 On high-volume stores, we typically see 65-75% of cart abandoners drop off because they were just $10-$20 short of free shipping and didn't notice the static bar.
 
-We built **PulseMascot** (`https://apps.shopify.com/pulse-mascot`), an interactive, animated cart companion that gamifies order milestones (Free Shipping, Mystery Gifts, VIP perks) with real-time celebrations and empathetic exit-intent recovery.
+We built **PulseMascot** (`https://apps.shopify.com/pulsemascot`), an interactive, animated cart companion that gamifies order milestones (Free Shipping, Mystery Gifts, VIP perks) with real-time celebrations and empathetic exit-intent recovery.
 
 In our latest A/B test across 14,000 sessions, stores saw:
 - **+14.8% Average Order Value lift** ($51.00 ➡️ $64.20)
@@ -58,7 +58,7 @@ Hi {{FirstName}},
 
 I know how busy agency life gets, so I won't clutter your inbox further.
 
-If you ever want to run a quick A/B test on cart gamification for any of your DTC clients, feel free to bookmark our listing on the Shopify App Store: `https://apps.shopify.com/pulse-mascot`.
+If you ever want to run a quick A/B test on cart gamification for any of your DTC clients, feel free to bookmark our listing on the Shopify App Store: `https://apps.shopify.com/pulsemascot`.
 
 We’re also happy to set up a custom-branded mascot persona matching your clients' exact brand guidelines.
 

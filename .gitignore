@@ -8,6 +8,7 @@ dist/
 data/tokens.json
 data/token-meta.json
 data/shops.json
+data/shop-analytics.json
 push_to_github.cmd
 deploy.cmd
 

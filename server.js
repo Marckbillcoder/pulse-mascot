@@ -29,6 +29,7 @@ const getShopifySecretCandidates = () => {
 const SHOPIFY_API_SECRET = getShopifySecret();
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'analytics.json');
+const SHOP_ANALYTICS_FILE = path.join(DATA_DIR, 'shop-analytics.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const AGENCY_FILE = path.join(DATA_DIR, 'agency.json');
 const TOKENS_FILE = path.join(DATA_DIR, 'tokens.json');
@@ -125,6 +126,59 @@ if (!fs.existsSync(DATA_FILE)) {
 }
 if (!fs.existsSync(SETTINGS_FILE)) writeJsonFile(SETTINGS_FILE, DEFAULT_SETTINGS);
 if (!fs.existsSync(SHOPS_FILE)) writeJsonFile(SHOPS_FILE, {});
+if (!fs.existsSync(SHOP_ANALYTICS_FILE)) writeJsonFile(SHOP_ANALYTICS_FILE, {});
+
+/** Build clean zeroed analytics structure for a real merchant store before live traffic arrives. */
+function createEmptyShopAnalytics(shop) {
+  return {
+    shop,
+    impressions: 0,
+    interactions: 0,
+    milestonesReached: 0,
+    exitOffersShown: 0,
+    exitOffersConverted: 0,
+    attributedRevenue: 0,
+    conversionLift: 0,
+    abTest: {
+      enabled: true,
+      variantA: { label: 'Mascot Active (Cohort A)', sessions: 0, orders: 0, rate: 0, aov: 0, revenue: 0 },
+      variantB: { label: 'Mascot Hidden (Control B)', sessions: 0, orders: 0, rate: 0, aov: 0, revenue: 0 },
+      conversionLift: '0.0%',
+      revenueLift: '$0.00',
+      confidence: 'Gathering Traffic'
+    },
+    recentEvents: []
+  };
+}
+
+function isRealShopifyShop(shop) {
+  const clean = normalizeShopDomain(shop);
+  return Boolean(clean && clean.includes('.myshopify.com') && clean !== 'demo-store.myshopify.com');
+}
+
+function getAnalyticsForShop(shop) {
+  const clean = normalizeShopDomain(shop);
+  if (isRealShopifyShop(clean)) {
+    const all = readJsonFile(SHOP_ANALYTICS_FILE, {});
+    const existing = all[clean] ? { ...createEmptyShopAnalytics(clean), ...all[clean], shop: clean } : createEmptyShopAnalytics(clean);
+    if (!existing.abTest) existing.abTest = createEmptyShopAnalytics(clean).abTest;
+    return existing;
+  }
+  const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
+  if (!data.abTest) data.abTest = JSON.parse(JSON.stringify(DEFAULT_ANALYTICS.abTest));
+  return data;
+}
+
+function saveAnalyticsForShop(shop, analytics) {
+  const clean = normalizeShopDomain(shop);
+  if (isRealShopifyShop(clean)) {
+    const all = readJsonFile(SHOP_ANALYTICS_FILE, {});
+    all[clean] = { ...analytics, shop: clean };
+    writeJsonFile(SHOP_ANALYTICS_FILE, all);
+    return;
+  }
+  writeJsonFile(DATA_FILE, analytics);
+}
 
 // Dynamic A/B Test Statistical Significance & Lift Engine
 function recalculateAbTest(data) {
@@ -139,11 +193,15 @@ function recalculateAbTest(data) {
 
   const rateDiff = a.rate - b.rate;
   const liftPct = b.rate > 0 ? ((rateDiff / b.rate) * 100).toFixed(1) : '0.0';
-  data.abTest.conversionLift = `+${liftPct}%`;
+  data.abTest.conversionLift = `${rateDiff >= 0 ? '+' : ''}${liftPct}%`;
 
   const revDiff = a.revenue - b.revenue;
-  data.abTest.revenueLift = `+$${revDiff.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  data.abTest.revenueLift = `${revDiff >= 0 ? '+' : '-'}$${Math.abs(revDiff).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+  if ((a.sessions + b.sessions) < 20) {
+    data.abTest.confidence = 'Gathering Traffic';
+    return;
+  }
   const pPool = (a.orders + b.orders) / Math.max(1, (a.sessions + b.sessions));
   const se = Math.sqrt(pPool * (1 - pPool) * (1 / Math.max(1, a.sessions) + 1 / Math.max(1, b.sessions)));
   const z = se > 0 ? Math.abs((a.rate / 100 - b.rate / 100) / se) : 0;
@@ -1083,6 +1141,16 @@ const server = http.createServer(async (req, res) => {
             clearShopTokenRecord(domain);
             registeredWebhooks.delete(domain);
             lastBillingCheckAt.delete(domain);
+            const allAnalytics = readJsonFile(SHOP_ANALYTICS_FILE, {});
+            if (allAnalytics[domain]) {
+              delete allAnalytics[domain];
+              writeJsonFile(SHOP_ANALYTICS_FILE, allAnalytics);
+            }
+            const allCfg = readJsonFile(SETTINGS_FILE, DEFAULT_SETTINGS);
+            if (allCfg.stores && allCfg.stores[domain]) {
+              delete allCfg.stores[domain];
+              writeJsonFile(SETTINGS_FILE, allCfg);
+            }
           }
           writeJsonFile(DATA_FILE, { ...DEFAULT_ANALYTICS, plan: 'Free Tier ($0/mo)', billingStatus: 'inactive', attributedRevenue: 0, impressions: 0, recentEvents: [] });
         } catch (_) {}
@@ -1165,12 +1233,6 @@ const server = http.createServer(async (req, res) => {
 
   // --- API: Get Metrics (with Per-Shop Isolation & Live Shopify Billing Reconciliation) ---
   if (pathname === '/api/metrics' && req.method === 'GET') {
-    const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
-    if (!data.abTest) {
-      data.abTest = JSON.parse(JSON.stringify(DEFAULT_ANALYTICS.abTest));
-      writeJsonFile(DATA_FILE, data);
-    }
-
     const authHeader = req.headers.authorization || '';
     const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
     let requestedShop = normalizeShopDomain(
@@ -1180,7 +1242,7 @@ const server = http.createServer(async (req, res) => {
       requestedShop = extractShopFromIdToken(idToken) || '';
     }
 
-    if (requestedShop && requestedShop.includes('.myshopify.com') && requestedShop !== 'demo-store.myshopify.com') {
+    if (isRealShopifyShop(requestedShop)) {
       const storedOffline = await resolveStoredOfflineToken(requestedShop);
       let token = storedOffline || onlineTokens.get(requestedShop) || null;
       let reconciled = false;
@@ -1203,8 +1265,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       const shopState = getShopBillingState(requestedShop);
+      const shopAnalytics = getAnalyticsForShop(requestedShop);
       const responsePayload = {
-        ...data,
+        ...shopAnalytics,
         shop: requestedShop,
         plan: shopState.plan,
         billingStatus: shopState.billingStatus,
@@ -1215,6 +1278,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    const data = getAnalyticsForShop(requestedShop);
     const responsePayload = {
       ...data,
       shop: requestedShop || data.shop || 'demo-store.myshopify.com',
@@ -1228,7 +1292,8 @@ const server = http.createServer(async (req, res) => {
 
   // --- API: Export Analytics CSV for Shopify Plus Finance & CRO Teams ---
   if (pathname === '/api/export-csv' && req.method === 'GET') {
-    const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
+    const requestedShop = normalizeShopDomain((parsed.query && parsed.query.shop) || req.headers['x-shopify-shop-domain'] || '');
+    const data = getAnalyticsForShop(requestedShop);
     const ab = data.abTest || {};
     const a = ab.variantA || {};
     const b = ab.variantB || {};
@@ -1826,8 +1891,10 @@ const server = http.createServer(async (req, res) => {
     req.on('end', () => {
       try {
         const payload = JSON.parse(body || '{}');
-        const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
-        if (!data.abTest) data.abTest = JSON.parse(JSON.stringify(DEFAULT_ANALYTICS.abTest));
+        const targetShop = normalizeShopDomain(
+          payload.shop || (parsed.query && parsed.query.shop) || req.headers['x-shopify-shop-domain'] || ''
+        );
+        const data = getAnalyticsForShop(targetShop);
 
         const isVariantB = payload.cohort === 'variant_b';
 
@@ -1875,7 +1942,7 @@ const server = http.createServer(async (req, res) => {
 
         recalculateAbTest(data);
         if (data.recentEvents.length > 30) data.recentEvents.pop();
-        writeJsonFile(DATA_FILE, data);
+        saveAnalyticsForShop(targetShop, data);
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ status: 'ok', received: payload.type, cohort: payload.cohort || 'variant_a' }));
@@ -1889,54 +1956,61 @@ const server = http.createServer(async (req, res) => {
 
   // --- API: Simulate Shoppers Traffic for Demo ---
   if (pathname === '/api/simulate-traffic' && req.method === 'POST') {
-    const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
-    if (!data.abTest) data.abTest = JSON.parse(JSON.stringify(DEFAULT_ANALYTICS.abTest));
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = JSON.parse(body || '{}'); } catch (_) {}
+      const targetShop = normalizeShopDomain(
+        payload.shop || (parsed.query && parsed.query.shop) || req.headers['x-shopify-shop-domain'] || ''
+      );
+      const data = getAnalyticsForShop(targetShop);
 
-    const addedCount = 30; // 15 to Variant A, 15 to Control B
-    data.impressions += 15;
-    data.interactions += 6;
-    data.milestonesReached += 3;
-    data.exitOffersConverted += 2;
+      data.impressions += 15;
+      data.interactions += 6;
+      data.milestonesReached += 3;
+      data.exitOffersConverted += 2;
 
-    const addedRevA = 3 * 58 + 2 * 44; // $262
-    data.attributedRevenue += addedRevA;
+      const addedRevA = 3 * 58 + 2 * 44; // $262
+      data.attributedRevenue += addedRevA;
 
-    data.abTest.variantA.sessions += 15;
-    data.abTest.variantA.orders += 5;
-    data.abTest.variantA.revenue += addedRevA;
+      data.abTest.variantA.sessions += 15;
+      data.abTest.variantA.orders += 5;
+      data.abTest.variantA.revenue += addedRevA;
 
-    data.abTest.variantB.sessions += 15;
-    data.abTest.variantB.orders += 2;
-    data.abTest.variantB.revenue += 96.00;
+      data.abTest.variantB.sessions += 15;
+      data.abTest.variantB.orders += 2;
+      data.abTest.variantB.revenue += 96.00;
 
-    data.recentEvents.unshift(
-      { type: 'milestone', label: 'Tier 1 (Free Shipping) Unlocked', revenue: 58.00, time: new Date().toISOString() },
-      { type: 'exit_intent', label: 'Recovered Cart via SAVE10', revenue: 44.00, time: new Date().toISOString() }
-    );
-    if (data.recentEvents.length > 30) data.recentEvents = data.recentEvents.slice(0, 30);
+      data.recentEvents.unshift(
+        { type: 'milestone', label: 'Tier 1 (Free Shipping) Unlocked', revenue: 58.00, time: new Date().toISOString() },
+        { type: 'exit_intent', label: 'Recovered Cart via SAVE10', revenue: 44.00, time: new Date().toISOString() }
+      );
+      if (data.recentEvents.length > 30) data.recentEvents = data.recentEvents.slice(0, 30);
 
-    recalculateAbTest(data);
-    writeJsonFile(DATA_FILE, data);
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok', data }));
+      recalculateAbTest(data);
+      saveAnalyticsForShop(targetShop, data);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', data }));
+    });
     return;
   }
 
   // --- API: Reset Metrics ---
   if (pathname === '/api/reset-metrics' && req.method === 'POST') {
-    const fresh = {
-      ...DEFAULT_ANALYTICS,
-      impressions: 0,
-      interactions: 0,
-      milestonesReached: 0,
-      exitOffersShown: 0,
-      exitOffersConverted: 0,
-      attributedRevenue: 0.00,
-      recentEvents: []
-    };
-    writeJsonFile(DATA_FILE, fresh);
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok', data: fresh }));
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      let payload = {};
+      try { payload = JSON.parse(body || '{}'); } catch (_) {}
+      const targetShop = normalizeShopDomain(
+        payload.shop || (parsed.query && parsed.query.shop) || req.headers['x-shopify-shop-domain'] || ''
+      );
+      const fresh = createEmptyShopAnalytics(targetShop || 'demo-store.myshopify.com');
+      saveAnalyticsForShop(targetShop, fresh);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', data: fresh }));
+    });
     return;
   }
 
@@ -1947,10 +2021,19 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
     const query = parsed.query || {};
-    const shop = query.shop;
+    const shop = normalizeShopDomain(query.shop || req.headers['x-shopify-shop-domain'] || '');
     const allSettings = readJsonFile(SETTINGS_FILE, DEFAULT_SETTINGS);
 
-    let storeSettings = { ...DEFAULT_SETTINGS, ...allSettings };
+    if (isRealShopifyShop(shop)) {
+      const storeSpecific = (allSettings.stores && allSettings.stores[shop]) || {};
+      const storeSettings = { ...DEFAULT_SETTINGS, ...storeSpecific, shop };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(storeSettings));
+      return;
+    }
+
+    const { stores: _stores, ...globalDefaults } = allSettings;
+    let storeSettings = { ...DEFAULT_SETTINGS, ...globalDefaults };
     if (shop && allSettings.stores && allSettings.stores[shop]) {
       storeSettings = { ...storeSettings, ...allSettings.stores[shop] };
     }
@@ -1972,8 +2055,22 @@ const server = http.createServer(async (req, res) => {
       try {
         const payload = JSON.parse(body || '{}');
         const query = parsed.query || {};
-        const shop = payload.shop || query.shop;
+        const shop = normalizeShopDomain(payload.shop || query.shop || req.headers['x-shopify-shop-domain'] || '');
         const allSettings = readJsonFile(SETTINGS_FILE, DEFAULT_SETTINGS);
+
+        if (isRealShopifyShop(shop)) {
+          const nextStores = { ...(allSettings.stores || {}) };
+          nextStores[shop] = {
+            ...(nextStores[shop] || {}),
+            ...payload,
+            shop
+          };
+          const updated = { ...DEFAULT_SETTINGS, ...allSettings, stores: nextStores };
+          writeJsonFile(SETTINGS_FILE, updated);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'ok', settings: nextStores[shop] }));
+          return;
+        }
 
         const updated = { ...DEFAULT_SETTINGS, ...allSettings, ...payload };
         if (shop) {

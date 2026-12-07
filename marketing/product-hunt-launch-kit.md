@@ -11,7 +11,7 @@
 - **Pricing:** Free Tier available, Paid plans starting at $19/mo (15-day free trial).
 - **Categories:** Ecommerce, Shopify, Marketing, Customer Retention, Gamification.
 - **Website Link:** `https://pulse-mascot.onrender.com`
-- **Shopify App Store Link:** `https://apps.shopify.com/pulse-mascot`
+- **Shopify App Store Link:** `https://apps.shopify.com/pulsemascot`
 
 ---
 
