@@ -32,7 +32,9 @@ const DATA_FILE = path.join(DATA_DIR, 'analytics.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const AGENCY_FILE = path.join(DATA_DIR, 'agency.json');
 const TOKENS_FILE = path.join(DATA_DIR, 'tokens.json');
+const TOKEN_META_FILE = path.join(DATA_DIR, 'token-meta.json');
 const SHOPS_FILE = path.join(DATA_DIR, 'shops.json');
+const SHOPIFY_API_VERSION = '2026-10';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 // Ensure data directory exists
@@ -370,6 +372,234 @@ const registeredWebhooks = new Set();
 const lastBillingCheckAt = new Map();
 // Ephemeral per-shop cache for user-scoped online access tokens (kept separate from offline tokens)
 const onlineTokens = new Map();
+// Prevent repeated RFC 8693 migration attempts for legacy/mock offline token strings within one process
+const migrationAttemptedTokens = new Set();
+
+/** Persist an access token and any Shopify expiration/refresh metadata for a shop. */
+function saveShopTokenRecord(shop, tokenData, meta = {}) {
+  const cleanShop = normalizeShopDomain(shop);
+  if (!cleanShop || !tokenData || !tokenData.access_token) return null;
+
+  const kind = meta.kind || 'offline';
+  const isExpiring = meta.expiring !== undefined
+    ? Boolean(meta.expiring)
+    : Boolean(tokenData.expires_in || tokenData.refresh_token);
+
+  if (kind === 'online') {
+    onlineTokens.set(cleanShop, tokenData.access_token);
+  }
+
+  const tokens = readJsonFile(TOKENS_FILE, {});
+  const existingState = getShopBillingState(cleanShop);
+  if (kind === 'offline' || !tokens[cleanShop] || existingState.tokenType !== 'offline') {
+    tokens[cleanShop] = tokenData.access_token;
+    writeJsonFile(TOKENS_FILE, tokens);
+    setShopBillingState(cleanShop, { tokenType: kind });
+  }
+
+  if (kind === 'offline') {
+    const allMeta = readJsonFile(TOKEN_META_FILE, {});
+    const now = Date.now();
+    const expiresInSec = Number(tokenData.expires_in);
+    const refreshExpiresInSec = Number(tokenData.refresh_token_expires_in);
+    const prevMeta = allMeta[cleanShop] || {};
+    allMeta[cleanShop] = {
+      accessToken: tokenData.access_token,
+      tokenKind: 'offline',
+      expiring: isExpiring,
+      expiresAt: Number.isFinite(expiresInSec) && expiresInSec > 0
+        ? now + Math.max(30, expiresInSec - 60) * 1000
+        : null,
+      refreshToken: tokenData.refresh_token || (meta.preserveRefresh ? prevMeta.refreshToken : null) || null,
+      refreshTokenExpiresAt: Number.isFinite(refreshExpiresInSec) && refreshExpiresInSec > 0
+        ? now + Math.max(60, refreshExpiresInSec - 60) * 1000
+        : (meta.preserveRefresh ? prevMeta.refreshTokenExpiresAt : null) || null,
+      updatedAt: new Date().toISOString()
+    };
+    writeJsonFile(TOKEN_META_FILE, allMeta);
+  }
+
+  return tokenData.access_token;
+}
+
+/** Clear stored offline/online tokens and refresh metadata for a shop. */
+function clearShopTokenRecord(shop, expectedToken = null) {
+  const cleanShop = normalizeShopDomain(shop);
+  if (!cleanShop) return false;
+  let changed = false;
+
+  const tokens = readJsonFile(TOKENS_FILE, {});
+  if (tokens[cleanShop] && (!expectedToken || tokens[cleanShop] === expectedToken)) {
+    delete tokens[cleanShop];
+    writeJsonFile(TOKENS_FILE, tokens);
+    changed = true;
+
+    const allMeta = readJsonFile(TOKEN_META_FILE, {});
+    if (allMeta[cleanShop]) {
+      delete allMeta[cleanShop];
+      writeJsonFile(TOKEN_META_FILE, allMeta);
+    }
+  }
+
+  if (onlineTokens.has(cleanShop) && (!expectedToken || onlineTokens.get(cleanShop) === expectedToken)) {
+    onlineTokens.delete(cleanShop);
+    changed = true;
+  }
+
+  return changed;
+}
+
+/** Post a form-urlencoded OAuth request to Shopify trying candidate client secrets on credential rejection. */
+async function postShopifyOAuthForm(shop, formEntries, logLabel = 'OAuth') {
+  const cleanShop = normalizeShopDomain(shop);
+  const secrets = getShopifySecretCandidates();
+  if (!cleanShop || !secrets.length) return { data: null, errors: ['Missing shop or client secret'] };
+
+  const errors = [];
+  for (const secret of secrets) {
+    try {
+      const params = new URLSearchParams({
+        client_id: SHOPIFY_API_KEY,
+        client_secret: secret,
+        ...formEntries
+      });
+      const res = await fetch(`https://${cleanShop}/admin/oauth/access_token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Accept': 'application/json'
+        },
+        body: params.toString()
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.access_token) {
+          return { data, errors };
+        }
+      } else {
+        const errText = await res.text();
+        errors.push(`${logLabel}(${res.status}): ${errText.slice(0, 180)}`);
+        console.warn(`[${logLabel}] Status ${res.status} for ${cleanShop}: ${errText}`);
+        const lower = errText.toLowerCase();
+        if (!lower.includes('client secret') && !lower.includes('invalid_client') && res.status !== 401) {
+          break;
+        }
+      }
+    } catch (err) {
+      errors.push(`${logLabel}(err): ${err.message}`);
+      console.warn(`[${logLabel}] Error for ${cleanShop}: ${err.message}`);
+      break;
+    }
+  }
+  return { data: null, errors };
+}
+
+/** Refresh an expired or soon-to-expire offline token via Shopify grant_type=refresh_token. */
+async function refreshOfflineToken(shop) {
+  const cleanShop = normalizeShopDomain(shop);
+  if (!cleanShop || cleanShop === 'demo-store.myshopify.com') return null;
+
+  const tokens = readJsonFile(TOKENS_FILE, {});
+  const allMeta = readJsonFile(TOKEN_META_FILE, {});
+  const meta = allMeta[cleanShop];
+  if (!meta || !meta.refreshToken) return null;
+  if (tokens[cleanShop] && meta.accessToken && tokens[cleanShop] !== meta.accessToken) return null;
+  if (meta.refreshTokenExpiresAt && Date.now() >= meta.refreshTokenExpiresAt) return null;
+
+  const { data } = await postShopifyOAuthForm(cleanShop, {
+    grant_type: 'refresh_token',
+    refresh_token: meta.refreshToken
+  }, 'Token Refresh');
+
+  if (data && data.access_token) {
+    console.log(`[Token Refresh] Rotated expiring offline token for ${cleanShop}`);
+    return saveShopTokenRecord(cleanShop, data, { kind: 'offline', expiring: true, preserveRefresh: true });
+  }
+  return null;
+}
+
+/** Upgrade a legacy non-expiring offline token once via RFC 8693 exchange with expiring=1. */
+async function migrateLegacyOfflineToken(shop, legacyToken) {
+  const cleanShop = normalizeShopDomain(shop);
+  if (!cleanShop || !legacyToken || cleanShop === 'demo-store.myshopify.com') return null;
+  if (!legacyToken.startsWith('shpat_') || legacyToken.endsWith('_exp') || migrationAttemptedTokens.has(legacyToken)) {
+    return null;
+  }
+  migrationAttemptedTokens.add(legacyToken);
+
+  const { data } = await postShopifyOAuthForm(cleanShop, {
+    grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+    subject_token: legacyToken,
+    subject_token_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
+    requested_token_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
+    expiring: '1'
+  }, 'Token Migrate');
+
+  if (data && data.access_token) {
+    console.log(`[Token Migrate] Upgraded legacy offline token to expiring token for ${cleanShop}`);
+    return saveShopTokenRecord(cleanShop, data, { kind: 'offline', expiring: true });
+  }
+  return null;
+}
+
+/** Resolve a usable stored offline token for a shop, refreshing or migrating legacy tokens if needed. */
+async function resolveStoredOfflineToken(shop, options = {}) {
+  const cleanShop = normalizeShopDomain(shop);
+  if (!cleanShop || cleanShop === 'demo-store.myshopify.com') return null;
+
+  const tokens = readJsonFile(TOKENS_FILE, {});
+  const stored = tokens[cleanShop] || null;
+  if (!stored) return null;
+
+  const allMeta = readJsonFile(TOKEN_META_FILE, {});
+  const meta = allMeta[cleanShop];
+  if (meta && meta.accessToken === stored) {
+    if (meta.expiring && meta.expiresAt && Date.now() >= meta.expiresAt) {
+      const refreshed = await refreshOfflineToken(cleanShop);
+      if (refreshed) return refreshed;
+    }
+    if (!meta.expiring && !options.skipMigration) {
+      const migrated = await migrateLegacyOfflineToken(cleanShop, stored);
+      if (migrated) return migrated;
+    }
+    return stored;
+  }
+
+  if (!options.skipMigration) {
+    const migrated = await migrateLegacyOfflineToken(cleanShop, stored);
+    if (migrated) return migrated;
+  }
+  return stored;
+}
+
+/** Execute a Shopify Admin GraphQL call with automatic expiring-token refresh/migration retry. */
+async function shopifyAdminGraphql(shop, token, query, variables = undefined, options = {}) {
+  const cleanShop = normalizeShopDomain(shop);
+  const endpoint = `https://${cleanShop}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`;
+  const payload = variables !== undefined ? JSON.stringify({ query, variables }) : JSON.stringify({ query });
+
+  const send = (activeToken) => fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Shopify-Access-Token': activeToken
+    },
+    body: payload
+  });
+
+  let activeToken = token;
+  let res = await send(activeToken);
+
+  if ((res.status === 401 || res.status === 403) && options.canRefresh !== false) {
+    const refreshed = (await refreshOfflineToken(cleanShop)) || (await migrateLegacyOfflineToken(cleanShop, activeToken));
+    if (refreshed && refreshed !== activeToken) {
+      activeToken = refreshed;
+      res = await send(activeToken);
+    }
+  }
+
+  return { res, tokenUsed: activeToken };
+}
 
 // Extract store domain claim from App Bridge v4 ID token JWT (dest or iss claim)
 function extractShopFromIdToken(idToken) {
@@ -406,7 +636,6 @@ async function exchangeTokenWithDetails(shop, idToken, options = {}) {
     { requested_type: 'urn:shopify:params:oauth:token-type:online-access-token', kind: 'online', expiring: null }
   ];
   const offlineCfgs = [
-    { requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token', kind: 'offline', expiring: null },
     { requested_type: 'urn:shopify:params:oauth:token-type:offline-access-token', kind: 'offline', expiring: '1' }
   ];
 
@@ -417,60 +646,30 @@ async function exchangeTokenWithDetails(shop, idToken, options = {}) {
   const errors = [];
 
   for (const cfg of configs) {
-    for (const secret of secrets) {
-      try {
-        const params = new URLSearchParams({
-          client_id: SHOPIFY_API_KEY,
-          client_secret: secret,
-          grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-          subject_token: idToken,
-          subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
-          requested_token_type: cfg.requested_type
-        });
-        if (cfg.expiring) {
-          params.set('expiring', cfg.expiring);
-        }
+    const formEntries = {
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      subject_token: idToken,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+      requested_token_type: cfg.requested_type
+    };
+    if (cfg.expiring) {
+      formEntries.expiring = cfg.expiring;
+    }
 
-        const res = await fetch(`https://${cleanShop}/admin/oauth/access_token`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Accept': 'application/json'
-          },
-          body: params.toString()
-        });
+    const { data, errors: attemptErrors } = await postShopifyOAuthForm(
+      cleanShop,
+      formEntries,
+      `Token Exchange (${cfg.kind}${cfg.expiring ? '/expiring' : ''})`
+    );
+    errors.push(...attemptErrors);
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.access_token) {
-            console.log(`[Token Exchange] Success for ${cleanShop} (${cfg.kind}${cfg.expiring ? ', expiring=1' : ''})`);
-            if (cfg.kind === 'online') {
-              onlineTokens.set(cleanShop, data.access_token);
-            }
-            const tokens = readJsonFile(TOKENS_FILE, {});
-            const existingState = getShopBillingState(cleanShop);
-            if (cfg.kind === 'offline' || !tokens[cleanShop] || existingState.tokenType !== 'offline') {
-              tokens[cleanShop] = data.access_token;
-              writeJsonFile(TOKENS_FILE, tokens);
-              setShopBillingState(cleanShop, { tokenType: cfg.kind });
-            }
-            return { token: data.access_token, kind: cfg.kind, errors };
-          }
-        } else {
-          const errText = await res.text();
-          errors.push(`${cfg.kind}(${res.status}): ${errText.slice(0, 180)}`);
-          console.warn(`[Token Exchange] Attempt (${cfg.kind}${cfg.expiring ? '/expiring' : ''}) status ${res.status}: ${errText}`);
-          // Only retry with fallback secret on client credential rejection
-          const lower = errText.toLowerCase();
-          if (!lower.includes('client secret') && !lower.includes('invalid_client') && res.status !== 401) {
-            break;
-          }
-        }
-      } catch (err) {
-        errors.push(`${cfg.kind}(err): ${err.message}`);
-        console.warn(`[Token Exchange] Attempt error: ${err.message}`);
-        break;
-      }
+    if (data && data.access_token) {
+      console.log(`[Token Exchange] Success for ${cleanShop} (${cfg.kind}${cfg.expiring ? ', expiring=1' : ''})`);
+      saveShopTokenRecord(cleanShop, data, {
+        kind: cfg.kind,
+        expiring: cfg.kind === 'offline' ? true : false
+      });
+      return { token: data.access_token, kind: cfg.kind, errors };
     }
   }
   return { token: null, kind: null, errors };
@@ -523,14 +722,7 @@ async function createAppSubscription(shop, accessToken, { planName, price, retur
   };
 
   try {
-    const gqlRes = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': accessToken
-      },
-      body: JSON.stringify(gqlMutation)
-    });
+    const { res: gqlRes } = await shopifyAdminGraphql(shop, accessToken, gqlMutation.query, gqlMutation.variables);
 
     if (!gqlRes.ok) {
       const errBody = await gqlRes.text().catch(() => '');
@@ -595,25 +787,12 @@ async function reconcileShopBillingWithShopify(shop, token, options = {}) {
       }
     }`;
 
-    const gqlRes = await fetch(`https://${cleanShop}/admin/api/2025-01/graphql.json`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': token
-      },
-      body: JSON.stringify({ query })
-    });
+    const { res: gqlRes, tokenUsed } = await shopifyAdminGraphql(cleanShop, token, query);
 
     if (gqlRes.status === 401 || gqlRes.status === 403) {
       console.warn(`[Billing Reconcile] Token revoked/unauthorized (${gqlRes.status}) for ${cleanShop} — resetting plan to Free Tier`);
-      const tokens = readJsonFile(TOKENS_FILE, {});
-      if (tokens[cleanShop] === token) {
-        delete tokens[cleanShop];
-        writeJsonFile(TOKENS_FILE, tokens);
-      }
-      if (onlineTokens.get(cleanShop) === token) {
-        onlineTokens.delete(cleanShop);
-      }
+      clearShopTokenRecord(cleanShop, tokenUsed);
+      clearShopTokenRecord(cleanShop, token);
       registeredWebhooks.delete(cleanShop);
       lastBillingCheckAt.delete(cleanShop);
       const state = resetShopBillingState(cleanShop, `http_${gqlRes.status}_revoked`);
@@ -648,11 +827,13 @@ async function reconcileShopBillingWithShopify(shop, token, options = {}) {
         // If current token cannot inspect activeSubscriptions (e.g. staff online token) and a previous offline token was revoked, detect uninstall
         if (options.previousOfflineToken) {
           try {
-            const probeRes = await fetch(`https://${cleanShop}/admin/api/2025-01/graphql.json`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': options.previousOfflineToken },
-              body: JSON.stringify({ query: 'query { currentAppInstallation { id } }' })
-            });
+            const { res: probeRes } = await shopifyAdminGraphql(
+              cleanShop,
+              options.previousOfflineToken,
+              'query { currentAppInstallation { id } }',
+              undefined,
+              { canRefresh: false }
+            );
             if (probeRes.status === 401) {
               const state = resetShopBillingState(cleanShop, 'previous_offline_token_revoked');
               return { validToken: true, reconciled: true, state };
@@ -695,23 +876,10 @@ async function verifyChargeStatusOnShopify(shop, chargeId, token) {
         }
       }
     }`;
-    const gqlRes = await fetch(`https://${cleanShop}/admin/api/2025-01/graphql.json`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Shopify-Access-Token': token
-      },
-      body: JSON.stringify({ query, variables: { id: gid } })
-    });
+    const { res: gqlRes, tokenUsed } = await shopifyAdminGraphql(cleanShop, token, query, { id: gid });
     if (gqlRes.status === 401 || gqlRes.status === 403) {
-      const tokens = readJsonFile(TOKENS_FILE, {});
-      if (tokens[cleanShop] === token) {
-        delete tokens[cleanShop];
-        writeJsonFile(TOKENS_FILE, tokens);
-      }
-      if (onlineTokens.get(cleanShop) === token) {
-        onlineTokens.delete(cleanShop);
-      }
+      clearShopTokenRecord(cleanShop, tokenUsed);
+      clearShopTokenRecord(cleanShop, token);
       return { verified: false, status: 'TOKEN_REVOKED' };
     }
     if (gqlRes.ok) {
@@ -776,11 +944,8 @@ async function ensureAppWebhooks(shop, token, protocol = 'https', hostHeader = '
         }
       }
     }`;
-    const listRes = await fetch(`https://${cleanShop}/admin/api/2025-01/graphql.json`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
-      body: JSON.stringify({ query: listQuery })
-    });
+    const { res: listRes, tokenUsed } = await shopifyAdminGraphql(cleanShop, token, listQuery);
+    let activeToken = tokenUsed || token;
     const existing = [];
     if (listRes.ok) {
       const listJson = await listRes.json();
@@ -802,20 +967,19 @@ async function ensureAppWebhooks(shop, token, protocol = 'https', hostHeader = '
           userErrors { field message }
         }
       }`;
-      const createRes = await fetch(`https://${cleanShop}/admin/api/2025-01/graphql.json`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
-        body: JSON.stringify({
-          query: mutation,
-          variables: {
-            topic: wh.topic,
-            webhookSubscription: {
-              format: 'JSON',
-              endpoint: { callbackUrl: wh.callbackUrl }
-            }
+      const { res: createRes, tokenUsed: nextToken } = await shopifyAdminGraphql(
+        cleanShop,
+        activeToken,
+        mutation,
+        {
+          topic: wh.topic,
+          webhookSubscription: {
+            format: 'JSON',
+            endpoint: { callbackUrl: wh.callbackUrl }
           }
-        })
-      });
+        }
+      );
+      if (nextToken) activeToken = nextToken;
       if (createRes.ok) {
         const cJson = await createRes.json();
         if (cJson?.data?.webhookSubscriptionCreate?.webhookSubscription?.id) {
@@ -912,9 +1076,7 @@ const server = http.createServer(async (req, res) => {
           console.log(`[GDPR shop/redact] Purging store data for: ${domain || 'store'}`);
           if (domain) {
             resetShopBillingState(domain, 'gdpr_shop_redact');
-            const tokens = readJsonFile(TOKENS_FILE, {});
-            delete tokens[domain];
-            writeJsonFile(TOKENS_FILE, tokens);
+            clearShopTokenRecord(domain);
             registeredWebhooks.delete(domain);
             lastBillingCheckAt.delete(domain);
           }
@@ -941,18 +1103,12 @@ const server = http.createServer(async (req, res) => {
           const uniqueDomains = Array.from(new Set(candidates));
           console.log(`[Lifecycle] App uninstalled by: ${uniqueDomains.join(', ') || 'store'}`);
 
-          const tokens = readJsonFile(TOKENS_FILE, {});
-          let tokensChanged = false;
           uniqueDomains.forEach(domain => {
             resetShopBillingState(domain, 'app/uninstalled_webhook');
+            clearShopTokenRecord(domain);
             registeredWebhooks.delete(domain);
             lastBillingCheckAt.delete(domain);
-            if (tokens[domain]) {
-              delete tokens[domain];
-              tokensChanged = true;
-            }
           });
-          if (tokensChanged) writeJsonFile(TOKENS_FILE, tokens);
 
           const data = readJsonFile(DATA_FILE, DEFAULT_ANALYTICS);
           data.plan = 'Free Tier ($0/mo)';
@@ -1021,8 +1177,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (requestedShop && requestedShop.includes('.myshopify.com') && requestedShop !== 'demo-store.myshopify.com') {
-      const tokens = readJsonFile(TOKENS_FILE, {});
-      let token = tokens[requestedShop] || onlineTokens.get(requestedShop) || null;
+      const storedOffline = await resolveStoredOfflineToken(requestedShop);
+      let token = storedOffline || onlineTokens.get(requestedShop) || null;
       let reconciled = false;
 
       if (token) {
@@ -1128,7 +1284,7 @@ const server = http.createServer(async (req, res) => {
           const prevOffline = prevState.tokenType === 'offline' ? prevToken : null;
 
           const token = await exchangeTokenForShop(shop, idToken, { preferredKind: 'offline' });
-          const activeToken = token || prevToken;
+          const activeToken = token || (await resolveStoredOfflineToken(shop));
 
           const reconcileResult = await reconcileShopBillingWithShopify(shop, activeToken, {
             force: true,
@@ -1199,8 +1355,7 @@ const server = http.createServer(async (req, res) => {
         if (price === 0 || planName === 'Free' || planName === 'Free Tier') {
           if (shop !== 'demo-store.myshopify.com') {
             const currentShopState = getShopBillingState(shop);
-            const tokens = readJsonFile(TOKENS_FILE, {});
-            let cancelToken = onlineTokens.get(shop) || tokens[shop] || null;
+            let cancelToken = onlineTokens.get(shop) || (await resolveStoredOfflineToken(shop)) || null;
             if (!cancelToken && idToken) {
               cancelToken = await exchangeTokenForShop(shop, idToken, { preferredKind: 'offline' });
             }
@@ -1215,13 +1370,12 @@ const server = http.createServer(async (req, res) => {
             if (cancelToken) {
               // Also query live activeSubscriptions in case chargeId was cleared across server restarts
               try {
-                const listSubRes = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': cancelToken },
-                  body: JSON.stringify({
-                    query: `query { currentAppInstallation { activeSubscriptions { id status } } }`
-                  })
-                });
+                const { res: listSubRes, tokenUsed } = await shopifyAdminGraphql(
+                  shop,
+                  cancelToken,
+                  `query { currentAppInstallation { activeSubscriptions { id status } } }`
+                );
+                if (tokenUsed) cancelToken = tokenUsed;
                 if (listSubRes.ok) {
                   const listJson = await listSubRes.json();
                   const activeList = listJson?.data?.currentAppInstallation?.activeSubscriptions || [];
@@ -1241,14 +1395,7 @@ const server = http.createServer(async (req, res) => {
               }`;
               for (const subGid of subIdsToCancel) {
                 try {
-                  await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'X-Shopify-Access-Token': cancelToken
-                    },
-                    body: JSON.stringify({ query: cancelMutation, variables: { id: subGid, prorate: true } })
-                  });
+                  await shopifyAdminGraphql(shop, cancelToken, cancelMutation, { id: subGid, prorate: true });
                 } catch (cErr) {
                   console.warn('[Billing] appSubscriptionCancel error:', cErr.message);
                 }
@@ -1297,8 +1444,7 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const tokens = readJsonFile(TOKENS_FILE, {});
-        const storedToken = tokens[shop] || null;
+        const storedToken = await resolveStoredOfflineToken(shop, { skipMigration: Boolean(idToken) });
         const cachedOnline = onlineTokens.get(shop) || null;
 
         if (!storedToken && !cachedOnline && !idToken) {
@@ -1340,9 +1486,7 @@ const server = http.createServer(async (req, res) => {
           console.warn(`[Billing] appSubscriptionCreate failed with ${label} for ${shop}:`, diagnostics[diagnostics.length - 1]);
           if (result.httpStatus === 401 || result.httpStatus === 403) {
             if (candidateToken === storedToken) {
-              const cur = readJsonFile(TOKENS_FILE, {});
-              delete cur[shop];
-              writeJsonFile(TOKENS_FILE, cur);
+              clearShopTokenRecord(shop, storedToken);
               resetShopBillingState(shop, 'billing_token_revoked');
             }
             if (candidateToken === cachedOnline) {
@@ -1450,8 +1594,8 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const tokens = readJsonFile(TOKENS_FILE, {});
-      const candidateTokens = Array.from(new Set([tokens[shop], onlineTokens.get(shop)].filter(Boolean)));
+      const storedCallbackToken = await resolveStoredOfflineToken(shop);
+      const candidateTokens = Array.from(new Set([storedCallbackToken, onlineTokens.get(shop)].filter(Boolean)));
       for (const candidateToken of candidateTokens) {
         const verification = await verifyChargeStatusOnShopify(shop, chargeId, candidateToken);
         if (verification.verified) {
@@ -1552,31 +1696,47 @@ const server = http.createServer(async (req, res) => {
 
     if (code && shop) {
       for (const secret of getShopifySecretCandidates()) {
-        try {
-          const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+        let secretRejected = false;
+        for (const useExpiring of [true, false]) {
+          try {
+            const payload = {
               client_id: SHOPIFY_API_KEY,
               client_secret: secret,
               code: code
-            })
-          });
-          if (tokenRes.ok) {
-            const tokenData = await tokenRes.json();
-            if (tokenData.access_token) {
-              accessToken = tokenData.access_token;
-              const tokens = readJsonFile(TOKENS_FILE, {});
-              tokens[shop] = accessToken;
-              writeJsonFile(TOKENS_FILE, tokens);
-              setShopBillingState(shop, { tokenType: 'offline' });
-              ensureAppWebhooks(shop, accessToken, protocol, hostHeader).catch(() => {});
-              break;
+            };
+            if (useExpiring) payload.expiring = 1;
+            const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (tokenRes.ok) {
+              const tokenData = await tokenRes.json();
+              if (tokenData.access_token) {
+                accessToken = saveShopTokenRecord(shop, tokenData, {
+                  kind: 'offline',
+                  expiring: useExpiring || Boolean(tokenData.expires_in || tokenData.refresh_token)
+                });
+                if (!useExpiring && accessToken) {
+                  accessToken = (await migrateLegacyOfflineToken(shop, accessToken)) || accessToken;
+                }
+                ensureAppWebhooks(shop, accessToken, protocol, hostHeader).catch(() => {});
+                break;
+              }
+            } else {
+              const errBody = await tokenRes.text().catch(() => '');
+              if (tokenRes.status === 401 || errBody.toLowerCase().includes('client secret')) {
+                secretRejected = true;
+                break;
+              }
             }
+          } catch (e) {
+            console.warn('[OAuth] Callback exchange error:', e.message);
+            break;
           }
-        } catch (e) {
-          console.warn('[OAuth] Callback exchange error:', e.message);
         }
+        if (accessToken) break;
+        if (!secretRejected) break;
       }
     }
 
@@ -1592,8 +1752,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (planName && price && shop) {
-      const existingTokens = readJsonFile(TOKENS_FILE, {});
-      const usableToken = accessToken || existingTokens[shop] || onlineTokens.get(shop) || null;
+      const storedOauthToken = await resolveStoredOfflineToken(shop);
+      const usableToken = accessToken || storedOauthToken || onlineTokens.get(shop) || null;
       if (usableToken) {
         const hostParam = query.host ? `&host=${encodeURIComponent(query.host)}` : '';
         const returnUrl = `${protocol}://${hostHeader}/api/billing/callback?shop=${encodeURIComponent(shop)}&plan=${encodeURIComponent(planName)}&price=${price}${hostParam}`;
@@ -2031,7 +2191,7 @@ const server = http.createServer(async (req, res) => {
         await Promise.race([
           (async () => {
             const freshToken = await exchangeTokenForShop(shopParam, idTokenParam, { preferredKind: 'offline' });
-            const activeToken = freshToken || tokens[shopParam] || null;
+            const activeToken = freshToken || (await resolveStoredOfflineToken(shopParam));
             if (activeToken) {
               await reconcileShopBillingWithShopify(shopParam, activeToken, { force: true, previousOfflineToken: prevOffline });
               ensureAppWebhooks(shopParam, activeToken, protocol, hostHeader).catch(() => {});

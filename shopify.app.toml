@@ -6,7 +6,7 @@ embedded = true
 name = "PulseMascot"
 
 [webhooks]
-api_version = "2025-01"
+api_version = "2026-10"
 
   [[webhooks.subscriptions]]
   topics = [ "app/uninstalled" ]
@@ -40,3 +40,7 @@ redirect_urls = [
 
 [build]
 automatically_update_urls_on_dev = true
+
+[network_access]
+allowed_navigation_hosts = []
+allowed_sources = [ "https://pulse-mascot.onrender.com" ]

@@ -65,6 +65,30 @@ globalThis.fetch = async function (input, init = {}) {
     if (params.client_secret !== VERIFIED_SECRET) {
       return new Response(JSON.stringify({ error: 'invalid_request', error_description: 'Missing or invalid client secret' }), { status: 400 });
     }
+    if (params.grant_type === 'refresh_token') {
+      if (!params.refresh_token || params.refresh_token === 'expired_refresh_token') {
+        return new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid refresh token' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({
+        access_token: `shpat_refreshed_${shop}`,
+        scope: '',
+        expires_in: 3599,
+        refresh_token: `shprt_rotated_${shop}`,
+        refresh_token_expires_in: 7775999
+      }), { status: 200 });
+    }
+    if (params.subject_token_type === 'urn:shopify:params:oauth:token-type:offline-access-token') {
+      if (!params.subject_token || params.expiring !== '1') {
+        return new Response(JSON.stringify({ error: 'invalid_request', error_description: 'Legacy offline migration requires expiring=1' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({
+        access_token: `shpat_migrated_${shop}`,
+        scope: '',
+        expires_in: 3599,
+        refresh_token: `shprt_migrated_${shop}`,
+        refresh_token_expires_in: 7775999
+      }), { status: 200 });
+    }
     // Validate grant_type and subject_token_type strictly
     if (params.subject_token_type !== 'urn:ietf:params:oauth:token-type:id_token') {
       return new Response(JSON.stringify({ error: 'invalid_subject_token_type', error_description: 'The subject token type is not supported.' }), { status: 400 });
@@ -100,7 +124,7 @@ globalThis.fetch = async function (input, init = {}) {
     const q = String(gql.query || '');
     shopifyMockState.callLog.push({ type: 'graphql', shop, token, query: q, variables: gql.variables });
 
-    if (token === 'revoked_stale_token') {
+    if (token === 'revoked_stale_token' || token === 'expired_expiring_token') {
       return new Response(JSON.stringify({ errors: 'Invalid API key or access token' }), { status: 401 });
     }
 
@@ -207,8 +231,11 @@ function httpReq(options, body = null) {
 setTimeout(async () => {
   const shopsPath = path.join(__dirname, '..', 'data', 'shops.json');
   const tokensPath = path.join(__dirname, '..', 'data', 'tokens.json');
+  const tokenMetaPath = path.join(__dirname, '..', 'data', 'token-meta.json');
   const origShops = fs.existsSync(shopsPath) ? fs.readFileSync(shopsPath, 'utf8') : '{}';
   const origTokens = fs.existsSync(tokensPath) ? fs.readFileSync(tokensPath, 'utf8') : '{}';
+  const hadTokenMeta = fs.existsSync(tokenMetaPath);
+  const origTokenMeta = hadTokenMeta ? fs.readFileSync(tokenMetaPath, 'utf8') : null;
 
   try {
     console.log('\n======================================================================');
@@ -407,6 +434,54 @@ setTimeout(async () => {
     }, uninstallBody);
     delete process.env.SHOPIFY_API_SECRET;
     check(whValid.status === 200 && whBad.status === 401, 'Webhook HMAC verifies canonical fallback secret under stale env var & still rejects tampered HMAC with 401');
+
+    // Scenario 9C: Expiring Offline Token 401 Refresh Rotation & Legacy Token Migration
+    console.log('\n--- Scenario 9C: Expiring Offline Refresh Rotation & Legacy Token Migration ---');
+    const refreshShop = 'refresh-merchant.myshopify.com';
+    const legacyShop = 'legacy-merchant.myshopify.com';
+    shopifyMockState.activeSubscriptionsByShop.set(refreshShop, [{ id: 'gid://shopify/AppSubscription/444555', name: 'PulseMascot Enterprise Plan', status: 'ACTIVE', test: true }]);
+    shopifyMockState.activeSubscriptionsByShop.set(legacyShop, [{ id: 'gid://shopify/AppSubscription/666777', name: 'PulseMascot Growth Plan', status: 'ACTIVE', test: true }]);
+
+    const tMap = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    tMap[refreshShop] = 'expired_expiring_token';
+    tMap[legacyShop] = 'shpat_legacy_nonexpiring_abc123';
+    fs.writeFileSync(tokensPath, JSON.stringify(tMap, null, 2));
+
+    const mMap = fs.existsSync(tokenMetaPath) ? JSON.parse(fs.readFileSync(tokenMetaPath, 'utf8') || '{}') : {};
+    mMap[refreshShop] = {
+      accessToken: 'expired_expiring_token',
+      tokenKind: 'offline',
+      expiring: true,
+      expiresAt: Date.now() + 600000,
+      refreshToken: 'shprt_initial_refresh'
+    };
+    fs.writeFileSync(tokenMetaPath, JSON.stringify(mMap, null, 2));
+
+    shopifyMockState.callLog.length = 0;
+    const refreshRes = await httpReq({ path: `/api/metrics?shop=${refreshShop}`, method: 'GET' });
+    const refreshJson = JSON.parse(refreshRes.body);
+    const updatedTokens = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    const updatedMeta = JSON.parse(fs.readFileSync(tokenMetaPath, 'utf8') || '{}');
+    const usedRefreshGrant = shopifyMockState.callLog.find(c => c.type === 'token_exchange' && c.shop === refreshShop && c.params.grant_type === 'refresh_token');
+    check(
+      Boolean(usedRefreshGrant) &&
+      updatedTokens[refreshShop] === `shpat_refreshed_${refreshShop}` &&
+      updatedMeta[refreshShop]?.refreshToken === `shprt_rotated_${refreshShop}` &&
+      refreshJson.plan === 'Enterprise ($99/mo)',
+      'Expired expiring offline token auto-refreshes via grant_type=refresh_token, rotates refresh token & preserves active plan'
+    );
+
+    const legacyRes = await httpReq({ path: `/api/metrics?shop=${legacyShop}`, method: 'GET' });
+    const legacyJson = JSON.parse(legacyRes.body);
+    const tokensAfterMigrate = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    const metaAfterMigrate = JSON.parse(fs.readFileSync(tokenMetaPath, 'utf8') || '{}');
+    check(
+      tokensAfterMigrate[legacyShop] === `shpat_migrated_${legacyShop}` &&
+      metaAfterMigrate[legacyShop]?.expiring === true &&
+      metaAfterMigrate[legacyShop]?.refreshToken === `shprt_migrated_${legacyShop}` &&
+      legacyJson.plan === 'Growth ($19/mo)',
+      'Legacy non-expiring offline token automatically upgrades to expiring token with refresh_token'
+    );
 
     // Scenario 10: Headless Chromium Real Embedded Admin Frame & DOM Click Test
     console.log('\n--- Scenario 10: Headless Chromium Embedded Admin Frame E2E ---');
@@ -639,6 +714,11 @@ setTimeout(async () => {
   } finally {
     fs.writeFileSync(shopsPath, origShops, 'utf8');
     fs.writeFileSync(tokensPath, origTokens, 'utf8');
+    if (hadTokenMeta && origTokenMeta !== null) {
+      fs.writeFileSync(tokenMetaPath, origTokenMeta, 'utf8');
+    } else if (fs.existsSync(tokenMetaPath)) {
+      fs.unlinkSync(tokenMetaPath);
+    }
     process.exit(passed === total ? 0 : 1);
   }
 }, 400);
