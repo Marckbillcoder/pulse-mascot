@@ -132,7 +132,13 @@ globalThis.fetch = async function (input, init = {}) {
       return new Response(JSON.stringify({ data: { webhookSubscriptions: { edges: [] } } }), { status: 200 });
     }
     if (q.includes('webhookSubscriptionCreate')) {
-      return new Response(JSON.stringify({ data: { webhookSubscriptionCreate: { webhookSubscription: { id: 'gid://shopify/WebhookSubscription/1', topic: gql.variables?.topic }, userErrors: [] } } }), { status: 200 });
+      const subInput = gql.variables?.webhookSubscription || {};
+      if (!subInput.uri || subInput.endpoint) {
+        return new Response(JSON.stringify({
+          errors: [{ message: 'Variable $webhookSubscription of type WebhookSubscriptionInput! was provided invalid value for uri / endpoint', extensions: { code: 'INVALID_VARIABLE' } }]
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: { webhookSubscriptionCreate: { webhookSubscription: { id: 'gid://shopify/WebhookSubscription/1', topic: gql.variables?.topic, uri: subInput.uri }, userErrors: [] } } }), { status: 200 });
     }
 
     if (q.includes('AppSubscriptionCreate') || q.includes('appSubscriptionCreate')) {
@@ -481,6 +487,23 @@ setTimeout(async () => {
       metaAfterMigrate[legacyShop]?.refreshToken === `shprt_migrated_${legacyShop}` &&
       legacyJson.plan === 'Growth ($19/mo)',
       'Legacy non-expiring offline token automatically upgrades to expiring token with refresh_token'
+    );
+
+    await httpReq({
+      path: '/api/auth/session',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Host': 'pulse-mascot.onrender.com',
+        'x-forwarded-proto': 'https'
+      }
+    }, JSON.stringify({ shop: 'webhook-test-merchant.myshopify.com', idToken: makeTestJwt('webhook-test-merchant.myshopify.com') }));
+    await new Promise(r => setTimeout(r, 150));
+
+    const whCreateCall = shopifyMockState.callLog.find(c => c.type === 'graphql' && c.shop === 'webhook-test-merchant.myshopify.com' && c.query.includes('webhookSubscriptionCreate'));
+    check(
+      Boolean(whCreateCall && whCreateCall.variables?.webhookSubscription?.uri === 'https://pulse-mascot.onrender.com/api/webhooks/app/uninstalled' && !whCreateCall.variables?.webhookSubscription?.endpoint),
+      'API 2026-10 webhookSubscriptionCreate uses WebhookSubscriptionInput.uri without deprecated endpoint field'
     );
 
     // Scenario 10: Headless Chromium Real Embedded Admin Frame & DOM Click Test

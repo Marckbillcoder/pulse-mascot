@@ -923,8 +923,16 @@ async function ensureAppWebhooks(shop, token, protocol = 'https', hostHeader = '
   registeredWebhooks.add(cleanShop);
 
   const desiredWebhooks = [
-    { topic: 'APP_UNINSTALLED', callbackUrl: `${protocol}://${hostHeader}/api/webhooks/app/uninstalled` },
-    { topic: 'APP_SUBSCRIPTIONS_UPDATE', callbackUrl: `${protocol}://${hostHeader}/api/webhooks/app/subscriptions_update` }
+    {
+      topic: 'APP_UNINSTALLED',
+      relativePath: '/api/webhooks/app/uninstalled',
+      callbackUrl: `${protocol}://${hostHeader}/api/webhooks/app/uninstalled`
+    },
+    {
+      topic: 'APP_SUBSCRIPTIONS_UPDATE',
+      relativePath: '/api/webhooks/app/subscriptions_update',
+      callbackUrl: `${protocol}://${hostHeader}/api/webhooks/app/subscriptions_update`
+    }
   ];
 
   try {
@@ -934,12 +942,7 @@ async function ensureAppWebhooks(shop, token, protocol = 'https', hostHeader = '
           node {
             id
             topic
-            endpoint {
-              __typename
-              ... on WebhookHttpEndpoint {
-                callbackUrl
-              }
-            }
+            uri
           }
         }
       }
@@ -956,14 +959,15 @@ async function ensureAppWebhooks(shop, token, protocol = 'https', hostHeader = '
     }
 
     for (const wh of desiredWebhooks) {
-      const alreadyExists = existing.some(
-        n => n.topic === wh.topic && n.endpoint?.callbackUrl === wh.callbackUrl
-      );
+      const alreadyExists = existing.some((n) => {
+        const currentUri = String(n.uri || n.endpoint?.callbackUrl || '');
+        return n.topic === wh.topic && (currentUri === wh.callbackUrl || currentUri === wh.relativePath);
+      });
       if (alreadyExists) continue;
 
       const mutation = `mutation RegisterWebhook($topic: WebhookSubscriptionTopic!, $webhookSubscription: WebhookSubscriptionInput!) {
         webhookSubscriptionCreate(topic: $topic, webhookSubscription: $webhookSubscription) {
-          webhookSubscription { id topic }
+          webhookSubscription { id topic uri }
           userErrors { field message }
         }
       }`;
@@ -975,7 +979,7 @@ async function ensureAppWebhooks(shop, token, protocol = 'https', hostHeader = '
           topic: wh.topic,
           webhookSubscription: {
             format: 'JSON',
-            endpoint: { callbackUrl: wh.callbackUrl }
+            uri: wh.callbackUrl
           }
         }
       );
