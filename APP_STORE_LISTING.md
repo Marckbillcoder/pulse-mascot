@@ -44,6 +44,18 @@
 
 ---
 
+### 2.5 Shopify Partners Dashboard Quick-Paste Checklist (Conversion Fixes)
+
+- **App Store Listing URL (`View demo store`):** `https://pulse-mascot.onrender.com/demo`
+- **Gallery Media (Upload in order):**
+  1. `public/feature-banner-1600x900.jpg` (1600x900 Feature Image — real PulseMascot preview, zero AI text)
+  2. `public/pulse-mascot-meta-ad.mp4` (App Store Demo Video)
+  3. `public/screenshot-1-1600x900.jpg` (1600x900 Live Storefront 3-Tier Gamification)
+  4. `public/screenshot-2-1600x900.jpg` (1600x900 Exit-Intent Cart Saver with `SAVE10`)
+  5. `public/screenshot-3-1600x900.jpg` (1600x900 Admin 5-Persona Customizer & Tier Builder)
+
+---
+
 ### 3. Pricing & Monetization Plans
 
 | Plan | Price | Features Included | Trial Duration | Target Merchant |
@@ -52,6 +64,28 @@
 | **Growth Plan** | **$19 / month** | All 5 Personas, Multi-Tier Gamification (3 Tiers), Exit-Intent Saver, Audio Chimes, Confetti | 15 Days Free Trial | Growing stores ($10k–$50k/mo) |
 | **Pro Plus Plan** | **$49 / month** | Everything in Growth + AI Copywriter & Threshold Elasticity Engine, Meta & TikTok Pixel Bridge, Empirical A/B Split Testing, 1-Click CSV Export | 15 Days Free Trial | High-volume stores ($50k+/mo) |
 | **Enterprise / Agency** | **$99 / month** | Everything in Pro Plus + Multi-Store Agency Command Center (up to 10 stores), 100% White-Label Branding, Shopify Functions (WASM), VIP SLA | 15 Days Free Trial | Shopify Plus & Agencies |
+
+#### Copy-Paste Plan Feature Bullets (Shopify Partners Pricing Cards)
+- **Free (`$0/mo`):**
+  - `1 Spending Tier (Free Shipping Bar)`
+  - `Interactive Orb Persona + Speech Bubbles`
+  - `Zero-Code Theme App Extension (App Embed)`
+  - `Core Cart Lift Analytics`
+- **Growth (`$19/mo` · 15-day free trial):**
+  - `All 5 Mascot Personas (Orb, Pet, Boba, Ghost, Dragon)`
+  - `3-Tier Gamified Rewards (Shipping + Gift + VIP)`
+  - `Exit-Intent Recovery Bubble with Auto-Discount`
+  - `Web Audio Chimes & Confetti Celebrations`
+- **Pro Plus (`$49/mo` · 15-day free trial):**
+  - `Everything in Growth Plan`
+  - `AI Copywriter & Threshold Elasticity Optimizer`
+  - `Empirical A/B Split Testing & 1-Click CSV Export`
+  - `Meta & TikTok Pixel Server/Client Bridge`
+- **Enterprise (`$99/mo` · 15-day free trial — match 15 days in Partners):**
+  - `Everything in Pro Plus Plan`
+  - `100% White-Label Branding (Remove PulseMascot Link)`
+  - `Multi-Store Agency Command Center (Up to 10 Stores)`
+  - `Shopify Functions WASM Discounts & VIP Support`
 
 *All paid tiers include a 15-day risk-free trial handled exclusively through the native Shopify Billing API (`appSubscriptionCreate`) with `test: true` enforced on development stores (Section 1.2.1 & 1.2.3).*
 

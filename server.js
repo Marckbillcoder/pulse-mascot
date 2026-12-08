@@ -1099,6 +1099,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Fast zero-disk health/keepalive check (supports GET & HEAD)
+  if (pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    if (req.method === 'HEAD') {
+      res.end();
+    } else {
+      res.end(JSON.stringify({ ok: true, service: 'pulse-mascot', version: SHOPIFY_API_VERSION }));
+    }
+    return;
+  }
+
   // --- Mandatory Shopify GDPR Compliance Webhooks ---
   if (pathname.startsWith('/api/webhooks/')) {
     let rawBody = '';
