@@ -765,6 +765,37 @@
         </div>
       </div>
 
+      <!-- Post-Milestone Honest Review Banner (Shown once live storefront traffic/conversions hit) -->
+      <div class="banner" id="milestone-review-banner" style="display: none; border-left: 4px solid #6366f1; background: linear-gradient(90deg, #eef2ff 0%, #ffffff 100%);">
+        <div class="banner-text">
+          <span style="font-size: 20px;">💬</span>
+          <div>
+            <strong id="milestone-review-title">PulseMascot is live on your store!</strong>
+            <div id="milestone-review-sub" style="font-size: 13px; color: var(--p-text-subdued);">If PulseMascot is helping engage your shoppers, we'd genuinely appreciate an honest review on the Shopify App Store.</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <a
+            id="write-review-link"
+            href="https://apps.shopify.com/pulsemascot#modal-show=WriteReviewModal"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="banner-btn"
+            style="background: #4f46e5;"
+          >
+            Share Honest Review →
+          </a>
+          <button
+            type="button"
+            id="dismiss-review-banner-btn"
+            class="banner-btn banner-btn-secondary"
+            onclick="try{localStorage.setItem('pulsemascot_review_dismissed','1');}catch(_){} document.getElementById('milestone-review-banner').style.display='none';"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
+
       <!-- Merchant Quick Setup & Onboarding Checklist -->
       <div class="card" style="border-left: 4px solid #008060; background: linear-gradient(180deg, #fbfbfb, #ffffff);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
@@ -1622,10 +1653,10 @@
         const activePlan = data.plan || 'Free Tier ($0/mo)';
         const planBadge = document.getElementById('active-plan-badge');
         if (planBadge) planBadge.textContent = `${activePlan} • Active`;
+        const resolvedShop = activeShopDomain || data.shop || 'demo-store.myshopify.com';
         const storePill = document.getElementById('store-domain-pill');
         if (storePill) {
-          const displayShop = activeShopDomain || data.shop || 'demo-store.myshopify.com';
-          storePill.textContent = `Store: ${displayShop}`;
+          storePill.textContent = `Store: ${resolvedShop}`;
         }
 
         const priceMatch = activePlan.match(/\$(\d+)/);
@@ -1707,6 +1738,15 @@
             bannerSubEl.textContent = 'Click Enable App Embed in Theme Editor, turn ON Store Mascot Companion, set your goals, and create matching Discount Codes.';
             onboardingPillEl.textContent = 'Step 1 of 3: Enable Embed';
           }
+        }
+
+        const reviewBannerEl = document.getElementById('milestone-review-banner');
+        if (reviewBannerEl) {
+          let dismissed = false;
+          try { dismissed = localStorage.getItem('pulsemascot_review_dismissed') === '1'; } catch (_) {}
+          const hasLiveWin = impressionsCount >= 25 || Number(data.milestonesReached || 0) >= 1 || Number(data.exitOffersConverted || 0) >= 1;
+          const isRealMerchant = Boolean(resolvedShop && resolvedShop !== 'demo-store.myshopify.com');
+          reviewBannerEl.style.display = (!dismissed && isRealMerchant && hasLiveWin) ? 'flex' : 'none';
         }
 
         const feedEl = document.getElementById('event-feed');
