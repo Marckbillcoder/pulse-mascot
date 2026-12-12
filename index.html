@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>&lt;store-mascot&gt; — High-Converting AOV Engine Test Harness</title>
+  <title>PulseMascot Live Storefront Demo — Interactive Free Shipping Bar &amp; Cart Companion</title>
   <style>
     :root {
       --bg: #090d16;
@@ -459,14 +459,14 @@
     <div class="top-bar-inner">
       <div class="brand-logo">
         <span class="brand-dot"></span>
-        <span>PulseMascot • Interactive Storefront Demo</span>
+        <span>PulseMascot • Live Storefront Demo</span>
       </div>
       <div class="header-status">
-        <div class="status-pill">State: <strong id="header-state">IDLE</strong></div>
+        <div class="status-pill">Mood: <strong id="header-state">IDLE</strong></div>
         <div class="status-pill">Cart: <strong id="header-cart">$15.00</strong></div>
-        <div class="status-pill">Persona: <strong id="header-persona">ORB</strong></div>
+        <div class="status-pill">Style: <strong id="header-persona">ORB</strong></div>
         <button type="button" class="btn-roi" id="open-roi-modal">
-          📊 ROI Dashboard
+          📊 ROI Preview
         </button>
         <a href="https://apps.shopify.com/pulsemascot" target="_blank" rel="noopener noreferrer" class="btn btn-add" style="padding: 6px 13px; font-size: 12.5px; text-decoration: none;">
           Install Free on Shopify →
@@ -478,17 +478,17 @@
   <main class="container">
     <section class="hero">
       <div>
-        <div class="eyebrow">Shopify Theme App Embed • Zero Theme Code Edits</div>
-        <h1>Interactive Mascot &amp; Multi-Tier Reward System</h1>
+        <div class="eyebrow">Shopify App Embed • Zero Theme Code Edits • $0 Free Plan</div>
+        <h1>Turn Static Shipping Bars Into an Interactive Cart Companion</h1>
         <p>
-          Choose from 5 animated vector personas (Orb, Pet, Boba, Ghost, Dragon) with 3-tier cart milestones, Web Audio micro-chimes, and instant exit-intent cart recovery.
+          Preview how PulseMascot greets shoppers, tracks up to 3 cart reward goals (Free Shipping, Free Gift, VIP Discount), and recovers abandoning carts in 1 click without editing theme files.
         </p>
         <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px;">
-          <a href="https://apps.shopify.com/pulsemascot" target="_blank" rel="noopener noreferrer" class="btn btn-add" style="text-decoration: none; padding: 10px 16px;">
+          <a href="https://apps.shopify.com/pulsemascot" target="_blank" rel="noopener noreferrer" class="btn btn-add" style="text-decoration: none; padding: 10px 18px;">
             🛍️ Install Free on Shopify App Store →
           </a>
-          <a href="https://docs.google.com/forms/d/e/1FAIpQLSfYAct3bkAQCAfo3D7h_GXcxJ-L1sebEk1gKc73WNgJ6E9D3g/viewform?usp=header" target="_blank" rel="noopener noreferrer" class="btn" style="text-decoration: none; padding: 10px 16px;">
-            🎁 Request Free 3-Tier Store Setup
+          <a href="#customizer-panel" class="btn" style="text-decoration: none; padding: 10px 16px;">
+            🎨 Try Your Store Style ↓
           </a>
         </div>
       </div>
@@ -496,23 +496,23 @@
       <div class="quick-harness-card">
         <h2>
           <span>Try Cart Milestones Live</span>
-          <span style="font-size: 11px; color: #818cf8;">Real-Time Cart Sync</span>
+          <span style="font-size: 11px; color: #818cf8;">Interactive Cart Preview</span>
         </h2>
         <div class="btn-grid">
           <button type="button" class="btn btn-add" id="quick-add-tier1">
-            <span>🎯 Reach Tier 1 ($50)</span>
+            <span>🚚 Unlock Free Ship ($50)</span>
           </button>
           <button type="button" class="btn btn-add" id="quick-add-tier2">
-            <span>🎁 Reach Tier 2 ($80)</span>
+            <span>🎁 Unlock Free Gift ($80)</span>
           </button>
           <button type="button" class="btn btn-add" id="quick-add-tier3">
-            <span>👑 Reach Tier 3 ($120)</span>
+            <span>👑 Unlock VIP 15% ($120)</span>
           </button>
           <button type="button" class="btn btn-remove" id="quick-remove-btn">
             <span>－ Remove Item</span>
           </button>
           <button type="button" class="btn btn-exit" id="sim-exit-intent">
-            <span>🚨 Test Exit-Intent Offer</span>
+            <span>🥺 Preview Exit-Intent Offer</span>
           </button>
           <button type="button" class="btn" id="quick-clear-btn">
             <span>🗑 Clear Cart</span>
@@ -524,7 +524,7 @@
             data-mascot-checkout
             id="quick-checkout-btn"
           >
-            <span>Proceed to Checkout (Hover/Click to Nudge) →</span>
+            <span>Preview Auto-Applied Checkout →</span>
           </button>
         </div>
       </div>
@@ -618,35 +618,46 @@
       </div>
 
       <!-- Right Column: Settings & Live Customizer -->
-      <div class="panel">
+      <div class="panel" id="customizer-panel">
         <div class="panel-title">
-          <span>Live Persona &amp; Threshold Customizer</span>
+          <span>Customize Your Storefront Companion</span>
           <span style="font-size: 12px; color: var(--text-muted);">Theme Editor Controls</span>
         </div>
         <p class="panel-subtitle">
-          Customize your mascot persona, spending goals, and corner placement right below.
+          Pick a store preset or adjust your mascot style, reward goals, and corner placement live.
         </p>
 
+        <div class="control-group" id="niche-presets">
+          <span class="control-label">Quick Store Style Presets</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+            <button type="button" class="btn preset-btn" data-preset="pet" style="padding: 6px 10px; font-size: 12px;">🐾 Pet Store</button>
+            <button type="button" class="btn preset-btn" data-preset="ghost" style="padding: 6px 10px; font-size: 12px;">👻 Streetwear</button>
+            <button type="button" class="btn preset-btn" data-preset="boba" style="padding: 6px 10px; font-size: 12px;">🧋 Food &amp; Drink</button>
+            <button type="button" class="btn preset-btn" data-preset="orb" style="padding: 6px 10px; font-size: 12px;">✨ Minimal Luxury</button>
+            <button type="button" class="btn preset-btn" data-preset="dragon" style="padding: 6px 10px; font-size: 12px;">🐉 Gaming</button>
+          </div>
+        </div>
+
         <div class="control-group">
-          <span class="control-label">1. Mascot Character Persona</span>
+          <span class="control-label">1. Mascot Character &amp; Sound</span>
           <div class="settings-row">
-            <label for="select-persona"><code>persona</code></label>
+            <label for="select-persona">Character style</label>
             <select id="select-persona">
-              <option value="orb" selected>Orb (Sci-Fi Companion)</option>
-              <option value="pet">Pet (Cute Kitten / Puppy)</option>
+              <option value="orb" selected>Orb (Minimalist Glow)</option>
+              <option value="pet">Pet (Kitten / Puppy)</option>
               <option value="boba">Boba (Bubbly Cup)</option>
-              <option value="ghost">Ghost 👻 (Spooky Streetwear)</option>
-              <option value="dragon">Dragon 🐉 (Mythic Beast)</option>
+              <option value="ghost">Ghost 👻 (Streetwear)</option>
+              <option value="dragon">Dragon 🐉 (Gaming)</option>
             </select>
           </div>
           <div class="settings-row">
-            <label for="toggle-sound"><code>enable-sound</code> (Audio Chimes)</label>
+            <label for="toggle-sound">Celebration audio chimes</label>
             <input type="checkbox" id="toggle-sound" checked style="width: 18px; height: 18px; cursor: pointer;" />
           </div>
         </div>
 
         <div class="control-group">
-          <span class="control-label">2. Direct Emotional State Triggers</span>
+          <span class="control-label">2. Preview Mascot Reactions</span>
           <div class="state-buttons">
             <button type="button" class="btn state-btn" data-trigger-state="IDLE">IDLE</button>
             <button type="button" class="btn state-btn" data-trigger-state="CELEBRATE">CELEBRATE</button>
@@ -656,50 +667,50 @@
         </div>
 
         <div class="control-group">
-          <span class="control-label">3. Milestone &amp; Exit-Intent Controls</span>
+          <span class="control-label">3. Cart Reward Goals &amp; Exit Saver</span>
           <div class="settings-row">
-            <label for="input-tier1"><code>tier1-threshold</code></label>
+            <label for="input-tier1">Tier 1 — Free Shipping ($)</label>
             <input type="number" id="input-tier1" value="50" min="10" step="5" />
           </div>
           <div class="settings-row">
-            <label for="input-tier2"><code>tier2-threshold</code></label>
+            <label for="input-tier2">Tier 2 — Mystery Gift ($)</label>
             <input type="number" id="input-tier2" value="80" min="20" step="5" />
           </div>
           <div class="settings-row">
-            <label for="input-tier3"><code>tier3-threshold</code></label>
+            <label for="input-tier3">Tier 3 — VIP 15% Off ($)</label>
             <input type="number" id="input-tier3" value="120" min="50" step="5" />
           </div>
           <div class="settings-row">
-            <label for="toggle-exit"><code>enable-exit-intent</code></label>
+            <label for="toggle-exit">Exit-intent 10% saver</label>
             <input type="checkbox" id="toggle-exit" checked style="width: 18px; height: 18px; cursor: pointer;" />
           </div>
         </div>
 
         <div class="control-group">
-          <span class="control-label">4. Layout &amp; Branding</span>
+          <span class="control-label">4. Corner Placement &amp; Badge</span>
           <div class="settings-row">
-            <label for="select-position"><code>position</code></label>
+            <label for="select-position">Corner position</label>
             <select id="select-position">
-              <option value="bottom-right" selected>bottom-right</option>
-              <option value="bottom-left">bottom-left</option>
+              <option value="bottom-right" selected>Bottom Right</option>
+              <option value="bottom-left">Bottom Left</option>
             </select>
           </div>
           <div class="settings-row">
-            <label for="range-offset-x"><code>offset-x</code> (<span id="val-offset-x">24</span>px)</label>
+            <label for="range-offset-x">Side margin (<span id="val-offset-x">24</span>px)</label>
             <input type="range" id="range-offset-x" min="10" max="100" step="2" value="24" />
           </div>
           <div class="settings-row">
-            <label for="range-offset-y"><code>offset-y</code> (<span id="val-offset-y">24</span>px)</label>
+            <label for="range-offset-y">Bottom margin (<span id="val-offset-y">24</span>px)</label>
             <input type="range" id="range-offset-y" min="10" max="100" step="2" value="24" />
           </div>
           <div class="settings-row">
-            <label for="toggle-branding"><code>show-branding</code></label>
+            <label for="toggle-branding">Show Powered-By badge</label>
             <input type="checkbox" id="toggle-branding" checked style="width: 18px; height: 18px; cursor: pointer;" />
           </div>
         </div>
 
         <div class="control-group">
-          <span class="control-label">5. Real-Time Telemetry Log</span>
+          <span class="control-label">5. Live Storefront Activity</span>
           <div class="event-log" id="event-log"></div>
         </div>
       </div>
@@ -708,10 +719,10 @@
     <section class="scroll-playground">
       <div class="scroll-milestone">
         <div>
-          <div class="eyebrow">Scroll Momentum Test</div>
-          <h3>Parallax Tracking &amp; Pupil Inertia</h3>
+          <div class="eyebrow">Non-Intrusive Floating UX</div>
+          <h3>Responsive Eye Tracking &amp; Scroll Awareness</h3>
           <p>
-            Scroll up and down to observe the mascot's pupils tracking both mouse cursor and scroll speed simultaneously.
+            Scroll up and down to see the companion stay tucked cleanly in the corner while tracking shopper motion without blocking product cards or Add-to-Cart buttons.
           </p>
         </div>
         <button type="button" class="btn btn-add product-add-btn" data-price="20" data-title="Travel Mist ($20)">
@@ -721,10 +732,10 @@
 
       <div class="scroll-milestone">
         <div>
-          <div class="eyebrow">Checkout Interceptor Test</div>
-          <h3>Exit-Intent &amp; Cart Recovery Simulation</h3>
+          <div class="eyebrow">Abandoned Cart Rescue</div>
+          <h3>1-Click Exit-Intent Discount Recovery</h3>
           <p>
-            Move your cursor rapidly to the top of the browser window with items in your cart to trigger the exit-intent pleading discount offer.
+            Move your cursor toward the top browser bar with items in your cart to see the companion offer a 1-click discount code before a shopper leaves.
           </p>
         </div>
         <button
@@ -734,7 +745,7 @@
           data-mascot-checkout
           style="max-width: 320px;"
         >
-          Checkout Now (Hover to Nudge) →
+          Preview Checkout Flow →
         </button>
       </div>
     </section>
@@ -1340,8 +1351,36 @@
         appendLog('Analytics', 'Reset all ROI metrics');
       });
 
+      const presetConfigs = {
+        pet: { persona: 'pet', t1: 50, t2: 75, t3: 100, label: 'Pet Store' },
+        ghost: { persona: 'ghost', t1: 75, t2: 120, t3: 175, label: 'Streetwear' },
+        boba: { persona: 'boba', t1: 40, t2: 65, t3: 95, label: 'Food & Drink' },
+        orb: { persona: 'orb', t1: 50, t2: 80, t3: 120, label: 'Minimal Luxury' },
+        dragon: { persona: 'dragon', t1: 60, t2: 100, t3: 150, label: 'Gaming' }
+      };
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cfg = presetConfigs[btn.getAttribute('data-preset')];
+          if (!cfg) return;
+          document.getElementById('select-persona').value = cfg.persona;
+          document.getElementById('input-tier1').value = cfg.t1;
+          document.getElementById('input-tier2').value = cfg.t2;
+          document.getElementById('input-tier3').value = cfg.t3;
+          mascot.setAttribute('persona', cfg.persona);
+          mascot.setAttribute('tier1-threshold', cfg.t1);
+          mascot.setAttribute('free-shipping-threshold', cfg.t1);
+          mascot.setAttribute('tier2-threshold', cfg.t2);
+          mascot.setAttribute('tier3-threshold', cfg.t3);
+          headerPersonaEl.textContent = cfg.persona.toUpperCase();
+          syncHarnessUI();
+          mascot.nudge();
+          appendLog('Store Preset', `Switched demo to ${cfg.label} (${cfg.persona}, Free Shipping $${cfg.t1})`);
+        });
+      });
+
       syncHarnessUI();
-      appendLog('Hydration', 'Loaded <store-mascot> with Multi-Tier Gamification & Personas');
+      appendLog('Live Demo', 'Ready — add products or pick a store preset above to preview PulseMascot.');
     });
   </script>
 </body>

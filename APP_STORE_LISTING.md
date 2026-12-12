@@ -60,22 +60,22 @@
 
 | Plan | Price | Features Included | Trial Duration | Target Merchant |
 | :--- | :--- | :--- | :--- | :--- |
-| **Free Tier** | **$0 / month** | 1 Tier (Free Shipping Bar), Orb Persona, Basic Analytics | Forever Free | New stores & testing |
-| **Growth Plan** | **$19 / month** | All 5 Personas, Multi-Tier Gamification (3 Tiers), Exit-Intent Saver, Audio Chimes, Confetti | 15 Days Free Trial | Growing stores ($10k–$50k/mo) |
+| **Free Tier** | **$0 / month** | All 5 Personas (Orb, Pet, Boba, Ghost, Dragon), 1–3 Reward Tiers, Exit-Intent Saver, Core Analytics | Forever Free | New & growing stores |
+| **Growth Plan** | **$19 / month** | Automatic Tier 2 Gift Auto-Add, Web Audio Chimes & Confetti, Priority Setup Help | 15 Days Free Trial | Growing stores ($10k–$50k/mo) |
 | **Pro Plus Plan** | **$49 / month** | Everything in Growth + AI Copywriter & Threshold Elasticity Engine, Meta & TikTok Pixel Bridge, Empirical A/B Split Testing, 1-Click CSV Export | 15 Days Free Trial | High-volume stores ($50k+/mo) |
 | **Enterprise / Agency** | **$99 / month** | Everything in Pro Plus + Multi-Store Agency Command Center (up to 10 stores), 100% White-Label Branding, Shopify Functions (WASM), VIP SLA | 15 Days Free Trial | Shopify Plus & Agencies |
 
 #### Copy-Paste Plan Feature Bullets (Shopify Partners Pricing Cards)
 - **Free (`$0/mo`):**
-  - `1 Spending Tier (Free Shipping Bar)`
-  - `Interactive Orb Persona + Speech Bubbles`
-  - `Zero-Code Theme App Extension (App Embed)`
-  - `Core Cart Lift Analytics`
-- **Growth (`$19/mo` · 15-day free trial):**
   - `All 5 Mascot Personas (Orb, Pet, Boba, Ghost, Dragon)`
-  - `3-Tier Gamified Rewards (Shipping + Gift + VIP)`
-  - `Exit-Intent Recovery Bubble with Auto-Discount`
-  - `Web Audio Chimes & Confetti Celebrations`
+  - `1-3 Spending Tiers (Free Shipping, Gift & VIP)`
+  - `Exit-Intent Cart Saver with Auto-Discount`
+  - `Zero-Code Theme App Extension + Core Analytics`
+- **Growth (`$19/mo` · 15-day free trial):**
+  - `Everything in Free Plan`
+  - `Automatic Tier 2 Free Gift Cart Injection`
+  - `Web Audio Chimes & Milestone Confetti`
+  - `Priority 1-on-1 Theme Compatibility Setup`
 - **Pro Plus (`$49/mo` · 15-day free trial):**
   - `Everything in Growth Plan`
   - `AI Copywriter & Threshold Elasticity Optimizer`
