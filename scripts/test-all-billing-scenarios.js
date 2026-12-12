@@ -89,6 +89,20 @@ globalThis.fetch = async function (input, init = {}) {
         refresh_token_expires_in: 7775999
       }), { status: 200 });
     }
+    if (params.code) {
+      if (shopifyMockState.mode === 'require_expiring' && params.expiring !== '1') {
+        return new Response(JSON.stringify({ error: 'invalid_request', error_description: 'Expiring offline token required (expiring=1)' }), { status: 400 });
+      }
+      return new Response(JSON.stringify({
+        access_token: `shpat_oauth_${shop}${params.expiring === '1' ? '_exp' : ''}`,
+        scope: '',
+        ...(params.expiring === '1' ? {
+          expires_in: 3599,
+          refresh_token: `shprt_oauth_${shop}`,
+          refresh_token_expires_in: 7775999
+        } : {})
+      }), { status: 200 });
+    }
     // Validate grant_type and subject_token_type strictly
     if (params.subject_token_type !== 'urn:ietf:params:oauth:token-type:id_token') {
       return new Response(JSON.stringify({ error: 'invalid_subject_token_type', error_description: 'The subject token type is not supported.' }), { status: 400 });
@@ -112,9 +126,6 @@ globalThis.fetch = async function (input, init = {}) {
       return new Response(JSON.stringify({ access_token: `shpat_offline_${shop}${params.expiring === '1' ? '_exp' : ''}`, scope: '' }), { status: 200 });
     }
 
-    if (params.code) {
-      return new Response(JSON.stringify({ access_token: `shpat_oauth_${shop}`, scope: '' }), { status: 200 });
-    }
     return new Response(JSON.stringify({ error: 'unsupported_token_type' }), { status: 400 });
   }
 
@@ -126,6 +137,11 @@ globalThis.fetch = async function (input, init = {}) {
 
     if (token === 'revoked_stale_token' || token === 'expired_expiring_token') {
       return new Response(JSON.stringify({ errors: 'Invalid API key or access token' }), { status: 401 });
+    }
+    if (token === 'shpat_forced_403_nonexpiring') {
+      return new Response(JSON.stringify({
+        errors: 'Non-expiring access tokens are no longer accepted for the Admin API. See https://shopify.dev/docs/apps/build/authentication-authorization/migrate-to-expiring-offline-access-tokens'
+      }), { status: 403 });
     }
 
     if (q.includes('webhookSubscriptions')) {
@@ -527,6 +543,96 @@ setTimeout(async () => {
     const mAAfter = JSON.parse((await httpReq({ path: `/api/metrics?shop=${brandA}`, method: 'GET' })).body);
     const mBAfter = JSON.parse((await httpReq({ path: `/api/metrics?shop=${brandB}`, method: 'GET' })).body);
     check(mAAfter.attributedRevenue === 75 && mBAfter.attributedRevenue === 0, 'Storefront telemetry updates only target shop without leaking to other stores');
+
+    // Scenario 9E: Exclusive Expiring OAuth Callback, Single-Flight Concurrent Refresh & 403 Non-Expiring Recovery
+    console.log('\n--- Scenario 9E: Exclusive Expiring Auth, Concurrent Refresh Lock & 403 Recovery ---');
+    const oauthShop = 'oauth-expiring-shop.myshopify.com';
+    shopifyMockState.mode = 'require_expiring';
+    shopifyMockState.callLog.length = 0;
+    const oauthCbRes = await httpReq({
+      path: `/api/auth/callback?shop=${oauthShop}&code=test_auth_code_123`,
+      method: 'GET'
+    });
+    const oauthCall = shopifyMockState.callLog.find(c => c.type === 'token_exchange' && c.shop === oauthShop && c.params.code === 'test_auth_code_123');
+    const oauthTokens = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    const oauthMeta = JSON.parse(fs.readFileSync(tokenMetaPath, 'utf8') || '{}');
+    check(
+      oauthCbRes.status === 302 &&
+      Boolean(oauthCall && oauthCall.params.expiring === '1') &&
+      oauthTokens[oauthShop] === `shpat_oauth_${oauthShop}_exp` &&
+      oauthMeta[oauthShop]?.expiring === true &&
+      oauthMeta[oauthShop]?.refreshToken === `shprt_oauth_${oauthShop}`,
+      'OAuth /api/auth/callback strictly requests expiring=1 via form-urlencoded and stores refresh_token'
+    );
+    shopifyMockState.mode = 'normal';
+
+    // Concurrent refresh race test: 3 simultaneous calls with expired timestamp must trigger ONLY 1 refresh_token request
+    const raceShop = 'concurrent-refresh.myshopify.com';
+    shopifyMockState.activeSubscriptionsByShop.set(raceShop, [{ id: 'gid://shopify/AppSubscription/888999', name: 'PulseMascot Pro Plus Plan', status: 'ACTIVE', test: true }]);
+    const tRace = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    tRace[raceShop] = 'shpat_old_expiring_race';
+    fs.writeFileSync(tokensPath, JSON.stringify(tRace, null, 2));
+    const mRace = fs.existsSync(tokenMetaPath) ? JSON.parse(fs.readFileSync(tokenMetaPath, 'utf8') || '{}') : {};
+    mRace[raceShop] = {
+      accessToken: 'shpat_old_expiring_race',
+      tokenKind: 'offline',
+      expiring: true,
+      expiresAt: Date.now() - 5000,
+      refreshToken: 'shprt_race_single_use'
+    };
+    fs.writeFileSync(tokenMetaPath, JSON.stringify(mRace, null, 2));
+    shopifyMockState.callLog.length = 0;
+    const raceResponses = await Promise.all([
+      httpReq({ path: `/api/metrics?shop=${raceShop}`, method: 'GET' }),
+      httpReq({ path: `/api/metrics?shop=${raceShop}`, method: 'GET' }),
+      httpReq({ path: `/api/metrics?shop=${raceShop}`, method: 'GET' })
+    ]);
+    const raceRefreshCalls = shopifyMockState.callLog.filter(c => c.type === 'token_exchange' && c.shop === raceShop && c.params.grant_type === 'refresh_token');
+    check(
+      raceRefreshCalls.length === 1 &&
+      raceResponses.every(r => JSON.parse(r.body).plan === 'Pro Plus ($49/mo)'),
+      'Concurrent expired-token requests coalesce into 1 single-flight refresh_token call (prevents invalid_grant)'
+    );
+
+    // 403 Non-Expiring Token Rejection -> Automatic RFC 8693 Migration & Retry preserving paid plan
+    const enforced403Shop = 'enforced-403.myshopify.com';
+    shopifyMockState.activeSubscriptionsByShop.set(enforced403Shop, [{ id: 'gid://shopify/AppSubscription/999000', name: 'PulseMascot Enterprise Plan', status: 'ACTIVE', test: true }]);
+    const t403 = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    t403[enforced403Shop] = 'shpat_forced_403_nonexpiring';
+    fs.writeFileSync(tokensPath, JSON.stringify(t403, null, 2));
+    const m403 = fs.existsSync(tokenMetaPath) ? JSON.parse(fs.readFileSync(tokenMetaPath, 'utf8') || '{}') : {};
+    // Simulate a legacy token mistakenly thought valid without meta, or directly passed to shopifyAdminGraphql
+    m403[enforced403Shop] = {
+      accessToken: 'shpat_forced_403_nonexpiring',
+      tokenKind: 'offline',
+      expiring: true,
+      expiresAt: Date.now() + 600000,
+      refreshToken: null
+    };
+    fs.writeFileSync(tokenMetaPath, JSON.stringify(m403, null, 2));
+    shopifyMockState.callLog.length = 0;
+    const res403 = await httpReq({ path: `/api/metrics?shop=${enforced403Shop}`, method: 'GET' });
+    const j403 = JSON.parse(res403.body);
+    const tAfter403 = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    check(
+      j403.plan === 'Enterprise ($99/mo)' &&
+      tAfter403[enforced403Shop] === `shpat_migrated_${enforced403Shop}`,
+      'Shopify 403 non-expiring rejection auto-migrates token via expiring=1 and preserves active plan'
+    );
+
+    // Ensure session sync with a legacy token in tokens.json NEVER emits that legacy token to graphql.json
+    const sessionLegacyShop = 'session-no-legacy-gql.myshopify.com';
+    const tSess = JSON.parse(fs.readFileSync(tokensPath, 'utf8') || '{}');
+    tSess[sessionLegacyShop] = 'shpat_legacy_must_never_hit_graphql';
+    fs.writeFileSync(tokensPath, JSON.stringify(tSess, null, 2));
+    shopifyMockState.callLog.length = 0;
+    await httpReq({
+      path: '/api/auth/session',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, JSON.stringify({ shop: sessionLegacyShop, idToken: makeTestJwt(sessionLegacyShop) }));
+    const leakedLegacyGql = shopifyMockState.callLog.find(c => c.type === 'graphql' && c.token === 'shpat_legacy_must_never_hit_graphql');
+    check(!leakedLegacyGql, 'Session sync never probes GraphQL with an unmigrated legacy non-expiring token');
 
     await httpReq({
       path: '/api/settings',
