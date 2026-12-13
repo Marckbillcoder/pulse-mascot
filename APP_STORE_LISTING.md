@@ -1,15 +1,15 @@
 # Shopify App Store Official Submission Kit
-## PulseMascot: Interactive AOV & Gamification Companion
+## PulseMascot: Free Shipping Bar & Multi-Tier Cart Companion
 
 ---
 
 ### 1. App Store Metadata & Listing Copy
 
-#### **App Name** (max 30 characters)
-`PulseMascot: Cart & AOV Boost`
+#### **App Name** (exact 30 / 30 characters — targets high-volume `#1` merchant query)
+`PulseMascot: Free Shipping Bar`
 
-#### **App Subtitle** (max 62 characters)
-`Interactive mascot, tiered rewards bar & exit-intent saver`
+#### **App Subtitle** (59 / 62 characters — stacked tiers + gift + exit recovery)
+`Free 3-tier shipping progress bar, gift & exit-intent saver`
 
 #### **Category & Sub-categories**
 - **Primary Category**: Conversion optimization (Sales and conversion optimization)
@@ -19,14 +19,14 @@
   - Gamification & interactive storefronts
 
 #### **Search Keywords / Tags** (Shopify App Store SEO)
-`free shipping bar`, `cart abandonment`, `exit intent popup`, `gamification`, `aov boost`, `store mascot`, `rewards progress bar`, `interactive companion`, `built for shopify`, `cart upsell`
+`free shipping bar`, `shipping progress bar`, `tiered discount bar`, `free gift progress bar`, `cart abandonment`, `exit intent popup`, `aov boost`, `gamification`, `store mascot`, `built for shopify`
 
 ---
 
 ### 2. Merchant-Facing App Description
 
 #### **Elevated Summary (Above the Fold)**
-> Transform passive visitors into engaged, high-spending shoppers with an interactive storefront companion. PulseMascot replaces boring banners with a charming, emotionally reactive mascot that guides customers toward tiered free shipping goals, celebrates additions with micro-chimes & confetti, and rescues abandoning carts before shoppers leave.
+> **Replace static banners and $5+/mo tiered bar apps with a $0 Forever Free interactive cart companion.** PulseMascot turns passive browsers into bigger orders using a 3-tier free shipping progress bar (Free Shipping + Free Gift + VIP Discount), synthesized confetti chimes, and 1-click exit-intent cart recovery—all in a <35KB Theme App Embed with zero Liquid code edits.
 
 #### **Key Features & Commercial Benefits**
 - ⚡ **Gamified Multi-Tier Rewards Engine (AOV Booster)**:

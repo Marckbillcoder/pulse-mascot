@@ -2304,8 +2304,31 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // --- Serve Interactive Storefront Demo & Test Harness ---
-  if (pathname === '/demo' || pathname === '/storefront' || pathname === '/test') {
+  // --- SEO Discovery Routes (/robots.txt, /sitemap.xml) ---
+  if (pathname === '/robots.txt' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=UTF-8' });
+    res.end('User-agent: *\nAllow: /demo\nAllow: /free-audit\nAllow: /partners\nAllow: /marketing\nAllow: /privacy-policy\nAllow: /terms-of-service\nSitemap: https://pulse-mascot.onrender.com/sitemap.xml\n');
+    return;
+  }
+
+  if (pathname === '/sitemap.xml' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=UTF-8' });
+    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://pulse-mascot.onrender.com/demo</loc><priority>1.0</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-audit</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/partners</loc><priority>0.85</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/marketing</loc><priority>0.8</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/privacy-policy</loc><priority>0.5</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/terms-of-service</loc><priority>0.5</priority></url>\n</urlset>\n`);
+    return;
+  }
+
+  // --- Serve Public Partner & Agency Program Landing Page ---
+  if (pathname === '/partners' || pathname === '/partners/' || pathname === '/partner-program') {
+    const partnersPath = path.join(PUBLIC_DIR, 'partners.html');
+    if (fs.existsSync(partnersPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+      fs.createReadStream(partnersPath).pipe(res);
+      return;
+    }
+  }
+
+  // --- Serve Interactive Storefront Demo & Free Goal Planner ---
+  if (pathname === '/demo' || pathname === '/free-audit' || pathname === '/storefront' || pathname === '/test') {
     const indexPath = path.join(__dirname, 'index.html');
     if (fs.existsSync(indexPath)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
