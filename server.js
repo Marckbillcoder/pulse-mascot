@@ -36,6 +36,7 @@ const TOKENS_FILE = path.join(DATA_DIR, 'tokens.json');
 const TOKEN_META_FILE = path.join(DATA_DIR, 'token-meta.json');
 const SHOPS_FILE = path.join(DATA_DIR, 'shops.json');
 const CONCIERGE_FILE = path.join(DATA_DIR, 'concierge.json');
+const INSTALLS_FILE = path.join(DATA_DIR, 'installs.json');
 const SHOPIFY_API_VERSION = '2026-10';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -110,6 +111,23 @@ function writeJsonFile(filePath, data) {
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
   } catch (err) {
     console.error('Error writing file:', err);
+  }
+}
+
+function recordStoreInstall(shop, source = 'auth') {
+  const cleanShop = normalizeShopDomain(shop);
+  if (!isRealShopifyShop(cleanShop)) return;
+  const installs = readJsonFile(INSTALLS_FILE, {});
+  const now = new Date().toISOString();
+  const isNew = !installs[cleanShop];
+  installs[cleanShop] = {
+    firstInstalledAt: (installs[cleanShop] && installs[cleanShop].firstInstalledAt) || now,
+    lastSeenAt: now,
+    source
+  };
+  writeJsonFile(INSTALLS_FILE, installs);
+  if (isNew) {
+    console.log(`[NEW STORE INSTALL] ${cleanShop} via ${source}`);
   }
 }
 
@@ -1451,6 +1469,7 @@ const server = http.createServer(async (req, res) => {
             previousOfflineToken: prevOffline
           });
           if (activeToken) {
+            recordStoreInstall(shop, 'session');
             ensureAppWebhooks(shop, activeToken, protocol, hostHeader).catch(() => {});
           }
           const finalState = reconcileResult.state || getShopBillingState(shop);
@@ -1882,6 +1901,7 @@ const server = http.createServer(async (req, res) => {
           }
         }
         if (accessToken) {
+          recordStoreInstall(shop, 'oauth_callback');
           ensureAppWebhooks(shop, accessToken, protocol, hostHeader).catch(() => {});
         }
       }
@@ -2314,13 +2334,13 @@ const server = http.createServer(async (req, res) => {
   // --- SEO Discovery Routes (/robots.txt, /sitemap.xml) ---
   if (pathname === '/robots.txt' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=UTF-8' });
-    res.end('User-agent: *\nAllow: /demo\nAllow: /free-audit\nAllow: /partners\nAllow: /compare\nAllow: /vs-free-shipping-bar-apps\nAllow: /profit-calculator\nAllow: /shopify-free-shipping-profit-calculator\nAllow: /marketing\nAllow: /privacy-policy\nAllow: /terms-of-service\nSitemap: https://pulse-mascot.onrender.com/sitemap.xml\n');
+    res.end('User-agent: *\nAllow: /demo\nAllow: /free-audit\nAllow: /partners\nAllow: /compare\nAllow: /vs-free-shipping-bar-apps\nAllow: /profit-calculator\nAllow: /shopify-free-shipping-profit-calculator\nAllow: /bar-generator\nAllow: /free-shipping-bar-generator\nAllow: /marketing\nAllow: /privacy-policy\nAllow: /terms-of-service\nSitemap: https://pulse-mascot.onrender.com/sitemap.xml\n');
     return;
   }
 
   if (pathname === '/sitemap.xml' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=UTF-8' });
-    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://pulse-mascot.onrender.com/demo</loc><priority>1.0</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-audit</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/vs-free-shipping-bar-apps</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/partners</loc><priority>0.85</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/marketing</loc><priority>0.8</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/privacy-policy</loc><priority>0.5</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/terms-of-service</loc><priority>0.5</priority></url>\n</urlset>\n`);
+    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://pulse-mascot.onrender.com/demo</loc><priority>1.0</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-audit</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-shipping-bar-generator</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/vs-free-shipping-bar-apps</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/partners</loc><priority>0.85</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/marketing</loc><priority>0.8</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/privacy-policy</loc><priority>0.5</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/terms-of-service</loc><priority>0.5</priority></url>\n</urlset>\n`);
     return;
   }
 
@@ -2368,6 +2388,16 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(profitPath)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
       fs.createReadStream(profitPath).pipe(res);
+      return;
+    }
+  }
+
+  // --- Serve Free Shipping Bar & Cart Copy Generator ---
+  if (pathname === '/bar-generator' || pathname === '/bar-generator/' || pathname === '/free-shipping-bar-generator' || pathname === '/free-shipping-bar-generator/') {
+    const barGenPath = path.join(PUBLIC_DIR, 'bar-generator.html');
+    if (fs.existsSync(barGenPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+      fs.createReadStream(barGenPath).pipe(res);
       return;
     }
   }

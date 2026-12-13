@@ -1073,6 +1073,27 @@
             </div>
           </div>
 
+          <!-- Merchant Referral & Complementary Partner Growth Stack -->
+          <div class="card" id="partner-referral-card" style="background: #ffffff; border: 1px solid #bbf7d0; border-left: 4px solid #10b981;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+              <div class="card-title" style="margin-bottom: 0;">
+                <span>🤝 Share PulseMascot &amp; Partner Growth Stack</span>
+              </div>
+              <a href="https://pulse-mascot.onrender.com/partners" target="_blank" rel="noopener noreferrer" class="pill pill-green" style="text-decoration: none;">20% Partner Rev-Share →</a>
+            </div>
+            <div class="card-subtitle" style="margin-bottom: 12px;">
+              Know another Shopify founder, agency, or complementary app developer? Share your interactive free-shipping preview or join our ecosystem partner swap.
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+              <button type="button" id="copy-referral-preview-btn" class="btn-secondary" style="font-size: 12.5px; padding: 7px 14px;">
+                📋 Copy Interactive Preview Link
+              </button>
+              <a href="https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 12.5px; padding: 7px 14px; text-decoration: none;">
+                🧮 Open Profit Threshold Calculator
+              </a>
+            </div>
+          </div>
+
         </div>
 
         <!-- Right Column: Interactive Live Mascot Preview Stage -->
@@ -1571,6 +1592,11 @@
     document.getElementById('free-concierge-banner-btn')?.addEventListener('click', () => { modal.style.display = 'flex'; });
     document.getElementById('close-support-btn').addEventListener('click', () => { modal.style.display = 'none'; });
     document.getElementById('modal-close-action-btn').addEventListener('click', () => { modal.style.display = 'none'; });
+    document.getElementById('copy-referral-preview-btn')?.addEventListener('click', () => {
+      const refUrl = `https://pulse-mascot.onrender.com/free-audit?ref=${encodeURIComponent(activeShopDomain || 'merchant')}`;
+      if (navigator.clipboard) navigator.clipboard.writeText(refUrl).catch(() => {});
+      showToast('Copied interactive store preview link!');
+    });
     document.getElementById('submit-concierge-btn')?.addEventListener('click', async () => {
       const emailEl = document.getElementById('concierge-email');
       const noteEl = document.getElementById('concierge-note');
