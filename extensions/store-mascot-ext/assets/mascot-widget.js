@@ -447,63 +447,43 @@
       }
     }
     async _loadStoreSettings() {
-      if (this.hasAttribute('data-shopify-block-id')) return;
       try {
-        const shop = this.getAttribute('shop-domain') ||
-          (typeof window !== 'undefined' && window.Shopify && window.Shopify.shop) || '';
-        const apiUrl = this.getAttribute('api-url') ||
-          (typeof window !== 'undefined' && window.__PULSE_MASCOT_API_URL__) ||
-          'https://pulse-mascot.onrender.com';
-        const endpoints = [
-          `${apiUrl}/api/settings?shop=${encodeURIComponent(shop)}`,
-          `/api/settings?shop=${encodeURIComponent(shop)}`
-        ];
-        let settings = null;
-        for (const ep of endpoints) {
+        const shop = this.getAttribute('shop-domain') || (typeof window !== 'undefined' && window.Shopify && window.Shopify.shop) || '';
+        if (!shop) return;
+        const apiUrl = this.getAttribute('api-url') || (typeof window !== 'undefined' && window.__PULSE_MASCOT_API_URL__) || 'https://pulse-mascot.onrender.com';
+        for (const ep of [`${apiUrl}/api/settings?shop=${encodeURIComponent(shop)}`, `/api/settings?shop=${encodeURIComponent(shop)}`]) {
           try {
             const res = await fetch(ep, { headers: { 'Accept': 'application/json' } });
             if (res.ok) {
               const data = await res.json();
-              if (data && typeof data === 'object') {
-                settings = data;
-                break;
-              }
+              if (data && typeof data === 'object') { this._applyServerSettings(data); break; }
             }
           } catch (_) {}
-        }
-        if (settings) {
-          this._applyServerSettings(settings);
         }
       } catch (err) {
         console.debug('[PulseMascot] Theme fallback settings active:', err);
       }
     }
     _applyServerSettings(s) {
-      if (!s || typeof s !== 'object' || this.hasAttribute('data-shopify-block-id')) return;
-      const setIfMissing = (attr, val) => {
-        if (!this.hasAttribute(attr) && typeof val !== 'undefined' && val !== null) {
-          this.setAttribute(attr, val);
-        }
-      };
-      setIfMissing('tier1-threshold', s.tier1Threshold);
-      setIfMissing('tier1-reward', s.tier1Reward);
-      setIfMissing('tier1-discount-code', s.tier1DiscountCode);
-      setIfMissing('tier2-threshold', s.tier2Threshold);
-      setIfMissing('tier2-reward', s.tier2Reward);
-      setIfMissing('tier2-discount-code', s.tier2DiscountCode);
-      setIfMissing('tier3-threshold', s.tier3Threshold);
-      setIfMissing('tier3-reward', s.tier3Reward);
-      setIfMissing('tier3-discount-code', s.tier3DiscountCode);
-      setIfMissing('exit-discount-code', s.exitDiscountCode);
-      setIfMissing('exit-discount-percent', s.exitDiscountPercent);
-      setIfMissing('exit-discount-text', s.exitDiscountText);
-      setIfMissing('persona', s.persona);
-      setIfMissing('enable-sound', String(s.enableSound));
-      setIfMissing('enable-exit-intent', String(s.enableExitIntent));
-      this._syncAttributes();
-      if (this._itemCount > 0) {
-        this._renderHydratedCartState(false);
+      if (!s || typeof s !== 'object') return;
+      const hb = this.hasAttribute('data-shopify-block-id');
+      if (hb && !s.configuredInAdmin) return;
+      for (const [a, v, n] of [
+        ['tier1-threshold', s.tier1Threshold, 1], ['free-shipping-threshold', s.tier1Threshold, 1],
+        ['tier1-reward', s.tier1Reward], ['tier1-discount-code', s.tier1DiscountCode],
+        ['tier2-threshold', s.tier2Threshold, 1], ['tier2-reward', s.tier2Reward], ['tier2-discount-code', s.tier2DiscountCode],
+        ['tier3-threshold', s.tier3Threshold, 1], ['tier3-reward', s.tier3Reward], ['tier3-discount-code', s.tier3DiscountCode],
+        ['exit-discount-code', s.exitDiscountCode], ['exit-discount-percent', s.exitDiscountPercent],
+        ['exit-discount-text', s.exitDiscountText], ['persona', s.persona],
+        ['enable-sound', s.enableSound], ['enable-exit-intent', s.enableExitIntent]
+      ]) {
+        if (v === undefined || v === null) continue;
+        const c = this.getAttribute(a);
+        const u = c === null || (hb && ((n && (c === '' || c === '0')) || (a === 'persona' && c === 'orb') || (!n && a !== 'persona' && !a.startsWith('enable-') && c === '')));
+        if (u) this.setAttribute(a, String(v));
       }
+      this._syncAttributes();
+      if (this._itemCount > 0) this._renderHydratedCartState(false);
     }
     _renderHydratedCartState(allowConfetti = false, items = null) {
       try {

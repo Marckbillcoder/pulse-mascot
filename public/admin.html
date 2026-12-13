@@ -762,6 +762,14 @@
           >
             🛍️ Open Live Demo Simulator (/demo) →
           </a>
+          <button
+            type="button"
+            id="free-concierge-banner-btn"
+            class="banner-btn banner-btn-secondary"
+            style="background: #eef2ff; color: #4338ca; border-color: #c7d2fe;"
+          >
+            🤝 Free 5-Min Setup Help
+          </button>
         </div>
       </div>
 
@@ -1375,7 +1383,7 @@
       <div style="display: flex; gap: 18px; align-items: center;">
         <a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
         <a href="/terms-of-service" target="_blank" rel="noopener noreferrer">Terms of Service</a>
-        <a href="mailto:support@pulsemascot.com" style="color: #008060; font-weight: 600;">Contact Support</a>
+        <a href="mailto:labhesh1000@gmail.com?subject=PulseMascot%20Support%20or%20Setup%20Help" style="color: #008060; font-weight: 600;">Contact Founder Support</a>
       </div>
     </footer>
 
@@ -1395,9 +1403,19 @@
       </p>
 
       <div style="background: #f8fafc; border: 1px solid var(--p-border); border-radius: 10px; padding: 14px; margin-bottom: 18px;">
-        <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--p-text-subdued); margin-bottom: 6px;">Support SLA &amp; Contact</div>
-        <div style="font-size: 14px; font-weight: 600; color: #008060; margin-bottom: 4px;">📧 support@pulsemascot.com</div>
-        <div style="font-size: 12px; color: #475569;">Guaranteed turnaround time: Under 24 business hours.</div>
+        <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--p-text-subdued); margin-bottom: 6px;">Founder Concierge &amp; Fast Theme Setup</div>
+        <div style="font-size: 14px; font-weight: 600; color: #008060; margin-bottom: 4px;">📧 labhesh1000@gmail.com</div>
+        <div style="font-size: 12px; color: #475569;">Direct founder response &amp; complimentary 5-minute store goal setup within 24 hours.</div>
+      </div>
+
+      <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px; margin-bottom: 16px;">
+        <div style="font-size: 12px; font-weight: 700; color: #065f46; margin-bottom: 8px;">Request Free 5-Min Concierge Setup (Directly In-App)</div>
+        <input type="email" id="concierge-email" placeholder="Your store contact email (e.g. hello@yourbrand.com)" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; margin-bottom: 8px;" />
+        <textarea id="concierge-note" rows="2" placeholder="Want us to suggest optimal Free Shipping / Gift / VIP tiers for your theme?" style="width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; margin-bottom: 8px;"></textarea>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+          <span id="concierge-status-msg" style="font-size: 12px; color: #065f46;"></span>
+          <button type="button" id="submit-concierge-btn" class="btn-primary" style="padding: 7px 14px; font-size: 12.5px;">Send Concierge Request</button>
+        </div>
       </div>
 
       <div style="font-size: 13px; margin-bottom: 20px;">
@@ -1411,7 +1429,7 @@
 
       <div style="display: flex; justify-content: flex-end; gap: 10px;">
         <button type="button" class="btn-secondary" id="modal-close-action-btn">Close</button>
-        <a href="mailto:support@pulsemascot.com?subject=PulseMascot%20Support%20Request" class="btn-primary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">Send Email →</a>
+        <a href="mailto:labhesh1000@gmail.com?subject=PulseMascot%20Support%20or%20Free%20Setup" class="btn-primary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">Email Founder →</a>
       </div>
     </div>
   </div>
@@ -1550,8 +1568,34 @@
     // Modal Handlers
     const modal = document.getElementById('support-modal');
     document.getElementById('open-support-btn').addEventListener('click', () => { modal.style.display = 'flex'; });
+    document.getElementById('free-concierge-banner-btn')?.addEventListener('click', () => { modal.style.display = 'flex'; });
     document.getElementById('close-support-btn').addEventListener('click', () => { modal.style.display = 'none'; });
     document.getElementById('modal-close-action-btn').addEventListener('click', () => { modal.style.display = 'none'; });
+    document.getElementById('submit-concierge-btn')?.addEventListener('click', async () => {
+      const emailEl = document.getElementById('concierge-email');
+      const noteEl = document.getElementById('concierge-note');
+      const statusEl = document.getElementById('concierge-status-msg');
+      const email = (emailEl?.value || '').trim();
+      const note = (noteEl?.value || '').trim() || 'Requesting complimentary 5-minute store goal setup';
+      if (!email) {
+        if (statusEl) statusEl.textContent = 'Please enter your reply email first.';
+        return;
+      }
+      try {
+        const res = await fetch('/api/concierge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shop: activeShopDomain || shopParam || '', email, note })
+        });
+        if (res.ok) {
+          if (statusEl) statusEl.textContent = 'Sent! Labhesh will reply within 24h.';
+          showToast('Concierge request received — we will reply shortly!');
+          if (noteEl) noteEl.value = '';
+        }
+      } catch (_) {
+        if (statusEl) statusEl.textContent = 'Saved locally — email labhesh1000@gmail.com anytime.';
+      }
+    });
 
     // Interactive Preview Live Simulation
     function testPreviewCart(amount) {

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shopify Free Shipping Profit Margin &amp; Break-Even Calculator (2026) — PulseMascot</title>
+  <meta name="description" content="Calculate your exact Shopify free shipping threshold without losing profit margin. Model product COGS, shipping cost, and payment fees to generate profit-safe 3-tier cart goals." />
+  <link rel="canonical" href="https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Free Shopify Free Shipping Threshold &amp; Profit Margin Calculator" />
+  <meta property="og:description" content="Never lose margin on free shipping. Calculate your break-even order threshold and profit-safe 3-tier cart rewards in 30 seconds." />
+  <meta property="og:url" content="https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator" />
+  <meta property="og:image" content="https://pulse-mascot.onrender.com/public/feature-banner-1600x900.jpg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Shopify Free Shipping Profit & Break-Even Calculator",
+        "url": "https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I calculate a profitable free shipping threshold on Shopify?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Divide your shipping expense plus fixed transaction fee by your gross margin percentage, then set your Tier 1 free shipping goal 15% to 25% above your current Average Order Value so extra items fund shipping costs."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: rgba(30, 41, 59, 0.58);
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #34d399;
+      --indigo: #818cf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.15), transparent 40%),
+        radial-gradient(circle at 85% 25%, rgba(99, 102, 241, 0.15), transparent 40%);
+      color: var(--text);
+      line-height: 1.6;
+      padding-bottom: 80px;
+    }
+    .nav {
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 13, 22, 0.9);
+      backdrop-filter: blur(12px);
+      padding: 14px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner { max-width: 1120px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .brand { font-weight: 800; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; background: linear-gradient(135deg, #818cf8, #34d399); }
+    .nav-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 700; text-decoration: none; border: 1px solid var(--border);
+      color: var(--text); background: rgba(255, 255, 255, 0.05); cursor: pointer;
+    }
+    .btn-primary { background: linear-gradient(135deg, #10b981, #059669); border-color: transparent; color: #fff; }
+    .btn-indigo { background: linear-gradient(135deg, #6366f1, #4f46e5); border-color: transparent; color: #fff; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 36px 24px 0; }
+    .eyebrow {
+      display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 5px 12px; border-radius: 999px; background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35); color: var(--green); margin-bottom: 14px;
+    }
+    h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.15; font-weight: 900; margin-bottom: 12px; letter-spacing: -0.02em; }
+    .lead { font-size: 16px; color: var(--muted); max-width: 780px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; margin-top: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 24px; }
+    .card h2 { font-size: 19px; font-weight: 800; margin-bottom: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+    .field input {
+      background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border); color: #fff;
+      padding: 10px 12px; border-radius: 10px; font-size: 14px;
+    }
+    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 18px; }
+    .stat-box { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 14px; }
+    .stat-num { font-size: 24px; font-weight: 900; color: var(--indigo); }
+    .stat-num.green { color: var(--green); }
+    .stat-label { font-size: 11.5px; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <div class="brand"><span class="dot"></span><span>PulseMascot • Free Profit &amp; Shipping Tool</span></div>
+      <div class="nav-actions">
+        <a href="/free-audit" class="btn">Interactive Demo</a>
+        <a href="/vs-free-shipping-bar-apps" class="btn">Compare Apps</a>
+        <a href="https://apps.shopify.com/pulsemascot" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Install Free on Shopify →</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <span class="eyebrow">Free Shopify Merchant Tool • Protect Your Profit Margin</span>
+    <h1>Shopify Free Shipping Threshold &amp; Margin Calculator</h1>
+    <p class="lead">
+      Find the exact order value where free shipping pays for itself through bigger baskets—then generate profit-safe Free Gift and VIP Discount tiers you can launch in 1 click without editing theme code.
+    </p>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>1. Your Store Economics</h2>
+        <div class="field">
+          <label for="pf-aov">Current Average Order Value ($)</label>
+          <input type="number" id="pf-aov" value="45" min="5" step="1" />
+        </div>
+        <div class="field">
+          <label for="pf-cogs">Average Product Cost + Packaging (% of Retail Price)</label>
+          <input type="number" id="pf-cogs" value="35" min="5" max="85" step="1" />
+        </div>
+        <div class="field">
+          <label for="pf-ship">Your Actual Carrier Shipping Cost per Order ($)</label>
+          <input type="number" id="pf-ship" value="7.50" min="1" step="0.5" />
+        </div>
+        <div class="field">
+          <label for="pf-fee">Payment Processing Fee (% + $0.30)</label>
+          <input type="number" id="pf-fee" value="2.9" min="0" max="10" step="0.1" />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>2. Profit-Safe Free Shipping &amp; Reward Tiers</h2>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-num" id="pf-out-breakeven">$13</div>
+            <div class="stat-label">Min Break-Even Cart</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num green" id="pf-out-t1">$55</div>
+            <div class="stat-label">Recommended Tier 1 (Free Ship)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="pf-out-margin">$26.55</div>
+            <div class="stat-label">Net Order Profit At Tier 1</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num green" id="pf-out-tiers">$55 / $75 / $105</div>
+            <div class="stat-label">Safe 3-Tier Stack (Ship / Gift / VIP)</div>
+          </div>
+        </div>
+
+        <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 18px;" id="pf-out-summary">
+          Setting Tier 1 at $55 (+22% above AOV) covers your $7.50 shipping cost with healthy net profit remaining on every qualifying order.
+        </p>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <a id="pf-launch-demo" href="/free-audit?aov=45&ship=55&t2=75&t3=105" class="btn btn-indigo">
+            Launch These Profit-Safe Tiers in Live Demo →
+          </a>
+          <a href="https://apps.shopify.com/pulsemascot" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            Install Free App ($0 Plan) →
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const aovEl = document.getElementById('pf-aov');
+      const cogsEl = document.getElementById('pf-cogs');
+      const shipEl = document.getElementById('pf-ship');
+      const feeEl = document.getElementById('pf-fee');
+
+      function calc() {
+        const aov = Math.max(5, Number(aovEl.value) || 45);
+        const cogsPct = Math.min(85, Math.max(5, Number(cogsEl.value) || 35)) / 100;
+        const ship = Math.max(0.5, Number(shipEl.value) || 7.5);
+        const feePct = Math.min(10, Math.max(0, Number(feeEl.value) || 2.9)) / 100;
+        const contribRatio = Math.max(0.1, 1 - cogsPct - feePct);
+
+        const breakeven = Math.ceil((ship + 0.30) / contribRatio);
+        const round5 = (n) => Math.max(10, Math.ceil(n / 5) * 5);
+        const t1 = Math.max(round5(breakeven + 10), round5(aov * 1.2));
+        const t2 = round5(Math.max(t1 + 15, t1 * 1.35));
+        const t3 = round5(Math.max(t2 + 20, t1 * 1.85));
+        const netAtT1 = Math.max(0, (t1 * contribRatio) - ship - 0.30);
+
+        document.getElementById('pf-out-breakeven').textContent = `$${breakeven}`;
+        document.getElementById('pf-out-t1').textContent = `$${t1}`;
+        document.getElementById('pf-out-margin').textContent = `$${netAtT1.toFixed(2)}`;
+        document.getElementById('pf-out-tiers').textContent = `$${t1} / $${t2} / $${t3}`;
+        document.getElementById('pf-out-summary').textContent =
+          `Setting Tier 1 at $${t1} leaves ~$${netAtT1.toFixed(2)} net profit after $${ship.toFixed(2)} shipping, while stacking $${t2} (Gift) and $${t3} (VIP) motivates bigger baskets.`;
+        document.getElementById('pf-launch-demo').href =
+          `/free-audit?aov=${Math.round(aov)}&ship=${t1}&t2=${t2}&t3=${t3}`;
+      }
+
+      [aovEl, cogsEl, shipEl, feeEl].forEach((el) => el.addEventListener('input', calc));
+      calc();
+    })();
+  </script>
+</body>
+</html>

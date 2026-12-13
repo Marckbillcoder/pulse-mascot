@@ -35,6 +35,7 @@ const AGENCY_FILE = path.join(DATA_DIR, 'agency.json');
 const TOKENS_FILE = path.join(DATA_DIR, 'tokens.json');
 const TOKEN_META_FILE = path.join(DATA_DIR, 'token-meta.json');
 const SHOPS_FILE = path.join(DATA_DIR, 'shops.json');
+const CONCIERGE_FILE = path.join(DATA_DIR, 'concierge.json');
 const SHOPIFY_API_VERSION = '2026-10';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
@@ -2103,7 +2104,12 @@ const server = http.createServer(async (req, res) => {
 
     if (isRealShopifyShop(shop)) {
       const storeSpecific = (allSettings.stores && allSettings.stores[shop]) || {};
-      const storeSettings = { ...DEFAULT_SETTINGS, ...storeSpecific, shop };
+      const storeSettings = {
+        ...DEFAULT_SETTINGS,
+        ...storeSpecific,
+        configuredInAdmin: Boolean(storeSpecific.configuredInAdmin),
+        shop
+      };
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(storeSettings));
       return;
@@ -2140,7 +2146,8 @@ const server = http.createServer(async (req, res) => {
           nextStores[shop] = {
             ...(nextStores[shop] || {}),
             ...payload,
-            shop
+            shop,
+            configuredInAdmin: true
           };
           const updated = { ...DEFAULT_SETTINGS, ...allSettings, stores: nextStores };
           writeJsonFile(SETTINGS_FILE, updated);
@@ -2307,14 +2314,72 @@ const server = http.createServer(async (req, res) => {
   // --- SEO Discovery Routes (/robots.txt, /sitemap.xml) ---
   if (pathname === '/robots.txt' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=UTF-8' });
-    res.end('User-agent: *\nAllow: /demo\nAllow: /free-audit\nAllow: /partners\nAllow: /marketing\nAllow: /privacy-policy\nAllow: /terms-of-service\nSitemap: https://pulse-mascot.onrender.com/sitemap.xml\n');
+    res.end('User-agent: *\nAllow: /demo\nAllow: /free-audit\nAllow: /partners\nAllow: /compare\nAllow: /vs-free-shipping-bar-apps\nAllow: /profit-calculator\nAllow: /shopify-free-shipping-profit-calculator\nAllow: /marketing\nAllow: /privacy-policy\nAllow: /terms-of-service\nSitemap: https://pulse-mascot.onrender.com/sitemap.xml\n');
     return;
   }
 
   if (pathname === '/sitemap.xml' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=UTF-8' });
-    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://pulse-mascot.onrender.com/demo</loc><priority>1.0</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-audit</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/partners</loc><priority>0.85</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/marketing</loc><priority>0.8</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/privacy-policy</loc><priority>0.5</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/terms-of-service</loc><priority>0.5</priority></url>\n</urlset>\n`);
+    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://pulse-mascot.onrender.com/demo</loc><priority>1.0</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-audit</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/vs-free-shipping-bar-apps</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/partners</loc><priority>0.85</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/marketing</loc><priority>0.8</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/privacy-policy</loc><priority>0.5</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/terms-of-service</loc><priority>0.5</priority></url>\n</urlset>\n`);
     return;
+  }
+
+  // --- API: In-App Founder Concierge / Setup Help Requests ---
+  if (pathname === '/api/concierge' && req.method === 'POST') {
+    const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1';
+    if (isRateLimited(clientIp)) {
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Too many requests' }));
+      return;
+    }
+    let body = '';
+    req.on('data', chunk => {
+      if (body.length < 4096) body += chunk;
+    });
+    req.on('end', () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        const email = String(payload.email || '').trim().slice(0, 140);
+        const shop = normalizeShopDomain(payload.shop || '');
+        const note = String(payload.note || '').trim().slice(0, 600);
+        if (!email || !email.includes('@')) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Valid reply email required' }));
+          return;
+        }
+        const existing = readJsonFile(CONCIERGE_FILE, []);
+        const list = Array.isArray(existing) ? existing : [];
+        list.unshift({ shop: shop || 'unknown', email, note, createdAt: new Date().toISOString() });
+        writeJsonFile(CONCIERGE_FILE, list.slice(0, 200));
+        console.log(`[Concierge Request] shop=${shop || 'unknown'} email=${email}`);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok' }));
+      } catch (_) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid JSON' }));
+      }
+    });
+    return;
+  }
+
+  // --- Serve Free Shipping Profit Margin & Break-Even Calculator ---
+  if (pathname === '/profit-calculator' || pathname === '/profit-calculator/' || pathname === '/shopify-free-shipping-profit-calculator' || pathname === '/shopify-free-shipping-profit-calculator/') {
+    const profitPath = path.join(PUBLIC_DIR, 'profit-calculator.html');
+    if (fs.existsSync(profitPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+      fs.createReadStream(profitPath).pipe(res);
+      return;
+    }
+  }
+
+  // --- Serve SEO Competitor Comparison Page ---
+  if (pathname === '/compare' || pathname === '/compare/' || pathname === '/vs-free-shipping-bar-apps' || pathname === '/vs-free-shipping-bar-apps/') {
+    const comparePath = path.join(PUBLIC_DIR, 'compare.html');
+    if (fs.existsSync(comparePath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+      fs.createReadStream(comparePath).pipe(res);
+      return;
+    }
   }
 
   // --- Serve Public Partner & Agency Program Landing Page ---
