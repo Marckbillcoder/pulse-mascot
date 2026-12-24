@@ -686,6 +686,7 @@
       text-decoration: underline;
     }
   </style>
+  <link rel="icon" type="image/svg+xml" href="/public/icon.svg" />
 </head>
 <body>
 
@@ -1614,8 +1615,23 @@
           body: JSON.stringify({ shop: activeShopDomain || shopParam || '', email, note })
         });
         if (res.ok) {
-          if (statusEl) statusEl.textContent = 'Sent! Labhesh will reply within 24h.';
-          showToast('Concierge request received — we will reply shortly!');
+          const out = await res.json().catch(() => ({}));
+          if (statusEl) {
+            statusEl.textContent = '';
+            if (out.notified) {
+              statusEl.textContent = 'Sent! Labhesh was notified and will reply within 24h.';
+            } else {
+              const span = document.createElement('span');
+              span.textContent = 'Saved! For fastest reply, ';
+              const a = document.createElement('a');
+              a.href = out.mailto || `mailto:labhesh1000@gmail.com?subject=${encodeURIComponent('PulseMascot Free Setup')}&body=${encodeURIComponent(`Store: ${activeShopDomain || shopParam || ''}\nReply: ${email}\n\n${note}`)}`;
+              a.style.cssText = 'color:#065f46;font-weight:700;text-decoration:underline;';
+              a.textContent = 'email labhesh1000@gmail.com directly →';
+              statusEl.appendChild(span);
+              statusEl.appendChild(a);
+            }
+          }
+          showToast(out.notified ? 'Concierge request sent!' : 'Saved — click the email link for fastest reply.');
           if (noteEl) noteEl.value = '';
         }
       } catch (_) {

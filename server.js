@@ -114,6 +114,17 @@ function writeJsonFile(filePath, data) {
   }
 }
 
+function notifyFounderWebhook(text) {
+  const hook = process.env.NOTIFY_WEBHOOK_URL;
+  if (!hook || !/^https:\/\//i.test(hook)) return false;
+  fetch(hook, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: text, text })
+  }).catch(() => {});
+  return true;
+}
+
 function recordStoreInstall(shop, source = 'auth') {
   const cleanShop = normalizeShopDomain(shop);
   if (!isRealShopifyShop(cleanShop)) return;
@@ -128,6 +139,7 @@ function recordStoreInstall(shop, source = 'auth') {
   writeJsonFile(INSTALLS_FILE, installs);
   if (isNew) {
     console.log(`[NEW STORE INSTALL] ${cleanShop} via ${source}`);
+    notifyFounderWebhook(`New PulseMascot install: ${cleanShop} (via ${source})`);
   }
 }
 
@@ -2331,6 +2343,19 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // --- Favicon Route (Eliminates 404 in browser tabs & crawlers) ---
+  if ((pathname === '/favicon.ico' || pathname === '/favicon.svg') && req.method === 'GET') {
+    const iconPath = path.join(PUBLIC_DIR, 'icon.svg');
+    if (fs.existsSync(iconPath)) {
+      res.writeHead(200, {
+        'Content-Type': 'image/svg+xml; charset=UTF-8',
+        'Cache-Control': 'public, max-age=86400'
+      });
+      fs.createReadStream(iconPath).pipe(res);
+      return;
+    }
+  }
+
   // --- SEO & AI Discovery Routes (/robots.txt, /sitemap.xml, /llms.txt, IndexNow key) ---
   if (pathname === '/c4f8e2a91b7d4036e5a2c8f1d90b3472.txt' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=UTF-8' });
@@ -2402,8 +2427,12 @@ const server = http.createServer(async (req, res) => {
         list.unshift({ shop: shop || 'unknown', email, note, createdAt: new Date().toISOString() });
         writeJsonFile(CONCIERGE_FILE, list.slice(0, 200));
         console.log(`[Concierge Request] shop=${shop || 'unknown'} email=${email}`);
+        const notified = notifyFounderWebhook(
+          `PulseMascot Free Setup Request | shop=${shop || 'unknown'} | reply=${email} | note=${note}`
+        );
+        const mailto = `mailto:labhesh1000@gmail.com?subject=${encodeURIComponent(`PulseMascot Free Setup - ${shop || 'My Store'}`)}&body=${encodeURIComponent(`Store: ${shop || 'N/A'}\nReply Email: ${email}\n\n${note}`)}`;
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok' }));
+        res.end(JSON.stringify({ status: 'ok', notified, mailto }));
       } catch (_) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Invalid JSON' }));
