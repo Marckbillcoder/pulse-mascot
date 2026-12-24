@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free Gift With Purchase Progress Bar for Shopify — Margin Calculator &amp; Setup</title>
+  <meta name="description" content="Calculate a profitable Tier 2 free gift with purchase threshold for Shopify without eroding margins. Preview your 3-tier gift progress bar live with zero code edits." />
+  <link rel="canonical" href="https://pulse-mascot.onrender.com/free-gift-progress-bar-shopify" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Shopify Free Gift Progress Bar &amp; Margin Calculator (No-Code)" />
+  <meta property="og:description" content="Find the exact break-even spend for Free Shipping, Bonus Gift, and VIP Discount tiers — preview live on PulseMascot ($0 Forever Free plan)." />
+  <meta property="og:url" content="https://pulse-mascot.onrender.com/free-gift-progress-bar-shopify" />
+  <meta property="og:image" content="https://pulse-mascot.onrender.com/public/feature-banner-1600x900.jpg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Shopify Free Gift Progress Bar Margin Calculator",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "url": "https://pulse-mascot.onrender.com/free-gift-progress-bar-shopify",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How high should a Shopify free gift with purchase threshold be?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Set your bonus gift threshold high enough that the extra gross profit from the larger order covers both your shipping subsidy and the wholesale cost of the gift. For most stores, that sits 35% to 55% above average order value."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I run a free gift progress bar on Shopify without editing theme code?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. PulseMascot installs as a lightweight Online Store 2.0 Theme App Embed (19.38 KB gzipped, isolated Shadow DOM) with 1 to 3 reward tiers, zero Liquid edits, and a $0 Forever Free plan."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root { --bg: #090d16; --card: rgba(30,41,59,0.58); --border: rgba(255,255,255,0.1); --text: #f8fafc; --muted: #94a3b8; --green: #34d399; --indigo: #818cf8; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; background: radial-gradient(circle at 15% 10%, rgba(16,185,129,0.14), transparent 36%), radial-gradient(circle at 85% 22%, rgba(99,102,241,0.16), transparent 38%), var(--bg); color: var(--text); line-height: 1.6; padding-bottom: 72px; }
+    .nav { border-bottom: 1px solid var(--border); background: rgba(9,13,22,0.9); backdrop-filter: blur(12px); padding: 14px 24px; position: sticky; top: 0; z-index: 20; }
+    .nav-inner { max-width: 1080px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .brand { font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, #818cf8, #34d399); }
+    .nav-links { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none; border: 1px solid var(--border); color: var(--text); background: rgba(255,255,255,0.05); cursor: pointer; }
+    .btn-primary { background: linear-gradient(135deg, #10b981, #059669); border-color: transparent; color: #fff; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 38px 24px 0; }
+    .eyebrow { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--green); background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); margin-bottom: 14px; }
+    h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 12px; }
+    .sub { color: var(--muted); max-width: 720px; font-size: 16px; margin-bottom: 28px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 12.5px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+    input, select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14); background: rgba(15,23,42,0.85); color: #f8fafc; font-size: 14px; }
+    .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
+    .kpi-box { background: rgba(15,23,42,0.7); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px; text-align: center; }
+    .kpi-val { font-size: 22px; font-weight: 800; color: var(--green); }
+    .kpi-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .footer-tools { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 10px; padding-top: 20px; border-top: 1px solid var(--border); }
+    h2 { font-size: 20px; margin: 28px 0 10px; }
+    p { color: #cbd5e1; font-size: 14.5px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="/demo"><span class="dot"></span>PulseMascot</a>
+      <div class="nav-links">
+        <a class="btn" href="/demo">Live Demo</a>
+        <a class="btn" href="/free-shipping-bar-generator">Copy Generator</a>
+        <a class="btn" href="/exit-intent-cart-saver-shopify">Exit Saver Calc</a>
+        <a class="btn btn-primary" href="https://apps.shopify.com/pulsemascot" target="_blank" rel="noopener noreferrer">Install Free on Shopify</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <span class="eyebrow">Free Shopify Margin Tool</span>
+    <h1>Free Gift With Purchase Progress Bar Calculator</h1>
+    <p class="sub">Stop guessing your Tier 2 bonus gift threshold. Enter your real store unit economics below to find the lowest cart spend that still protects your net profit — then preview the 3-tier progress bar live.</p>
+
+    <div class="grid">
+      <div class="card">
+        <div class="field"><label for="g-cur">Currency</label><select id="g-cur"><option value="$">USD ($)</option><option value="£">GBP (£)</option><option value="€">EUR (€)</option><option value="A$">AUD (A$)</option><option value="Rs.">INR/PKR (Rs.)</option></select></div>
+        <div class="field"><label for="g-aov">Current Average Order Value</label><input id="g-aov" type="number" value="48" min="5" /></div>
+        <div class="field"><label for="g-margin">Product Gross Margin (%)</label><input id="g-margin" type="number" value="62" min="10" max="95" /></div>
+        <div class="field"><label for="g-ship">Avg Shipping Cost You Subsidize</label><input id="g-ship" type="number" value="7" min="0" /></div>
+        <div class="field"><label for="g-cost">Bonus Gift Wholesale Unit Cost</label><input id="g-cost" type="number" value="4" min="0" /></div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:13px;font-weight:700;color:#c7d2fe;">Recommended Profit-Safe 3-Tier Goals</div>
+        <div class="kpi">
+          <div class="kpi-box"><div class="kpi-val" id="out-t1">$60</div><div class="kpi-lbl">Tier 1 · Free Shipping</div></div>
+          <div class="kpi-box"><div class="kpi-val" id="out-t2">$75</div><div class="kpi-lbl">Tier 2 · Bonus Gift</div></div>
+          <div class="kpi-box"><div class="kpi-val" id="out-t3">$105</div><div class="kpi-lbl">Tier 3 · VIP 15% Off</div></div>
+        </div>
+        <p id="out-note" style="font-size:13.5px;"></p>
+        <div style="background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px;margin:14px 0;font-size:13px;" id="out-copy"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a id="out-preview" class="btn btn-primary" href="/demo">Preview These Tiers Live →</a>
+          <a class="btn" href="https://apps.shopify.com/pulsemascot" target="_blank" rel="noopener noreferrer">Add $0 Free App</a>
+        </div>
+      </div>
+    </div>
+
+    <h2>Why 3-Tier Gift Bars Outperform Static Free Shipping Banners</h2>
+    <p>Most shoppers ignore a plain "Free shipping over $50" bar once they cross the first goal — leaving extra margin on the table. Adding a profitable Tier 2 mystery gift (often a $2–$5 sample or accessory with high perceived value) keeps high-intent shoppers adding one more item instead of stopping right at Tier 1.</p>
+    <p><strong>Zero theme edits required:</strong> PulseMascot renders as an Online Store 2.0 Theme App Embed (19.38 KB gzipped, isolated Shadow DOM) and includes all 3 reward tiers, all 5 animated personas, and exit-intent cart recovery on its $0 Forever Free tier.</p>
+
+    <div class="footer-tools">
+      <a class="btn" href="/shopify-free-shipping-profit-calculator">Free Shipping Profit Calculator</a>
+      <a class="btn" href="/free-shipping-bar-generator">Shipping Bar Copy Generator</a>
+      <a class="btn" href="/exit-intent-cart-saver-shopify">Exit-Intent Saver Calculator</a>
+      <a class="btn" href="/vs-free-shipping-bar-apps">Compare Bar Apps</a>
+      <a class="btn" href="/best-free-shopify-apps-2026">Best Free Shopify Apps (2026)</a>
+      <a class="btn" href="/partners">Agency Partner Program</a>
+    </div>
+  </main>
+
+  <script>
+    function calc() {
+      const cur = document.getElementById('g-cur').value || '$';
+      const aov = Math.max(5, Number(document.getElementById('g-aov').value) || 48);
+      const margin = Math.min(0.95, Math.max(0.1, (Number(document.getElementById('g-margin').value) || 62) / 100));
+      const ship = Math.max(0, Number(document.getElementById('g-ship').value) || 0);
+      const giftCost = Math.max(0, Number(document.getElementById('g-cost').value) || 0);
+      const round5 = (n) => Math.max(5, Math.ceil(n / 5) * 5);
+      const t1 = round5(Math.max(aov * 1.18, aov + ship / margin));
+      const t2 = round5(Math.max(t1 + 15, aov + (ship + giftCost) / margin + aov * 0.12));
+      const t3 = round5(Math.max(t2 + 25, t2 * 1.38));
+      const netAtT2 = ((t2 * margin) - ship - giftCost).toFixed(2);
+      const netAtAov = (aov * margin).toFixed(2);
+      document.getElementById('out-t1').textContent = `${cur}${t1}`;
+      document.getElementById('out-t2').textContent = `${cur}${t2}`;
+      document.getElementById('out-t3').textContent = `${cur}${t3}`;
+      document.getElementById('out-note').textContent = `At your current ${cur}${aov} order you earn ~${cur}${netAtAov} gross profit. At ${cur}${t2} (after paying ${cur}${ship} shipping + ${cur}${giftCost} gift cost) you keep ~${cur}${netAtT2} — protecting profit while increasing order value.`;
+      document.getElementById('out-copy').textContent = `Bar copy idea: "Free shipping at ${cur}${t1} • Free mystery gift at ${cur}${t2} • VIP 15% off at ${cur}${t3}"`;
+      document.getElementById('out-preview').href = `/demo?cur=${encodeURIComponent(cur)}&aov=${Math.round(aov)}&ship=${t1}&t2=${t2}&t3=${t3}`;
+    }
+    ['g-cur', 'g-aov', 'g-margin', 'g-ship', 'g-cost'].forEach(id => {
+      document.getElementById(id).addEventListener('input', calc);
+      document.getElementById(id).addEventListener('change', calc);
+    });
+    calc();
+  </script>
+</body>
+</html>

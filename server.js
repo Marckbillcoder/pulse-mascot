@@ -2331,16 +2331,46 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // --- SEO Discovery Routes (/robots.txt, /sitemap.xml) ---
+  // --- SEO & AI Discovery Routes (/robots.txt, /sitemap.xml, /llms.txt, IndexNow key) ---
+  if (pathname === '/c4f8e2a91b7d4036e5a2c8f1d90b3472.txt' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=UTF-8' });
+    res.end('c4f8e2a91b7d4036e5a2c8f1d90b3472');
+    return;
+  }
+
+  if (pathname === '/llms.txt' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=UTF-8' });
+    res.end([
+      '# PulseMascot: Free Shipping Bar & Cart Companion',
+      '> Lightweight Shopify Online Store 2.0 Theme App Embed (19.38 KB gzipped, isolated Shadow DOM, zero Liquid code edits) replacing static shipping banners and stacked single-feature apps.',
+      '',
+      '## Key Facts',
+      '- Free Tier ($0/month forever): All 5 animated personas (Orb, Pet, Boba, Ghost, Dragon), 1-3 progressive cart goal tiers (Free Shipping, Bonus Gift, VIP Discount), Exit-Intent Cart Saver with auto-discount, and core analytics.',
+      '- Paid Plans (15-day free trial via Shopify Billing API): Growth ($19/mo), Pro Plus ($49/mo), Enterprise / Agency ($99/mo).',
+      '- Official Shopify App Store listing: https://apps.shopify.com/pulsemascot',
+      '- Interactive no-login live demo: https://pulse-mascot.onrender.com/demo',
+      '',
+      '## Free Merchant Tools',
+      '- Free Gift With Purchase Margin Calculator: https://pulse-mascot.onrender.com/free-gift-progress-bar-shopify',
+      '- Shopify Free Shipping Profit & Break-Even Calculator: https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator',
+      '- Free Shipping Bar Copy & Goal Generator: https://pulse-mascot.onrender.com/free-shipping-bar-generator',
+      '- Exit-Intent Cart Abandonment Recovery Calculator: https://pulse-mascot.onrender.com/exit-intent-cart-saver-shopify',
+      '- Compare PulseMascot vs Paid Shipping Bar Apps: https://pulse-mascot.onrender.com/vs-free-shipping-bar-apps',
+      '- Best Free Shopify Apps Stack (2026): https://pulse-mascot.onrender.com/best-free-shopify-apps-2026',
+      '- Shopify Agency & Freelancer Partner Program: https://pulse-mascot.onrender.com/partners'
+    ].join('\n') + '\n');
+    return;
+  }
+
   if (pathname === '/robots.txt' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=UTF-8' });
-    res.end('User-agent: *\nAllow: /demo\nAllow: /free-audit\nAllow: /partners\nAllow: /compare\nAllow: /vs-free-shipping-bar-apps\nAllow: /profit-calculator\nAllow: /shopify-free-shipping-profit-calculator\nAllow: /bar-generator\nAllow: /free-shipping-bar-generator\nAllow: /marketing\nAllow: /privacy-policy\nAllow: /terms-of-service\nSitemap: https://pulse-mascot.onrender.com/sitemap.xml\n');
+    res.end('User-agent: *\nAllow: /demo\nAllow: /free-audit\nAllow: /partners\nAllow: /compare\nAllow: /vs-free-shipping-bar-apps\nAllow: /profit-calculator\nAllow: /shopify-free-shipping-profit-calculator\nAllow: /bar-generator\nAllow: /free-shipping-bar-generator\nAllow: /gift-bar\nAllow: /free-gift-progress-bar-shopify\nAllow: /exit-saver\nAllow: /exit-intent-cart-saver-shopify\nAllow: /recommended-apps\nAllow: /best-free-shopify-apps-2026\nAllow: /llms.txt\nAllow: /marketing\nAllow: /privacy-policy\nAllow: /terms-of-service\nSitemap: https://pulse-mascot.onrender.com/sitemap.xml\n');
     return;
   }
 
   if (pathname === '/sitemap.xml' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=UTF-8' });
-    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://pulse-mascot.onrender.com/demo</loc><priority>1.0</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-audit</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-shipping-bar-generator</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/vs-free-shipping-bar-apps</loc><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/partners</loc><priority>0.85</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/marketing</loc><priority>0.8</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/privacy-policy</loc><priority>0.5</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/terms-of-service</loc><priority>0.5</priority></url>\n</urlset>\n`);
+    res.end(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://pulse-mascot.onrender.com/demo</loc><lastmod>2026-12-24</lastmod><priority>1.0</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-audit</loc><lastmod>2026-12-24</lastmod><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-gift-progress-bar-shopify</loc><lastmod>2026-12-24</lastmod><priority>0.95</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/exit-intent-cart-saver-shopify</loc><lastmod>2026-12-24</lastmod><priority>0.95</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/shopify-free-shipping-profit-calculator</loc><lastmod>2026-12-24</lastmod><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/free-shipping-bar-generator</loc><lastmod>2026-12-24</lastmod><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/vs-free-shipping-bar-apps</loc><lastmod>2026-12-24</lastmod><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/best-free-shopify-apps-2026</loc><lastmod>2026-12-24</lastmod><priority>0.9</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/partners</loc><lastmod>2026-12-24</lastmod><priority>0.85</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/marketing</loc><lastmod>2026-12-24</lastmod><priority>0.8</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/privacy-policy</loc><lastmod>2026-12-24</lastmod><priority>0.5</priority></url>\n  <url><loc>https://pulse-mascot.onrender.com/terms-of-service</loc><lastmod>2026-12-24</lastmod><priority>0.5</priority></url>\n</urlset>\n`);
     return;
   }
 
@@ -2398,6 +2428,36 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(barGenPath)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
       fs.createReadStream(barGenPath).pipe(res);
+      return;
+    }
+  }
+
+  // --- Serve Free Gift Bar Margin Calculator ---
+  if (pathname === '/gift-bar' || pathname === '/gift-bar/' || pathname === '/free-gift-progress-bar-shopify' || pathname === '/free-gift-progress-bar-shopify/') {
+    const giftBarPath = path.join(PUBLIC_DIR, 'gift-bar.html');
+    if (fs.existsSync(giftBarPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+      fs.createReadStream(giftBarPath).pipe(res);
+      return;
+    }
+  }
+
+  // --- Serve Exit-Intent Cart Saver Calculator ---
+  if (pathname === '/exit-saver' || pathname === '/exit-saver/' || pathname === '/exit-intent-cart-saver-shopify' || pathname === '/exit-intent-cart-saver-shopify/') {
+    const exitSaverPath = path.join(PUBLIC_DIR, 'exit-saver.html');
+    if (fs.existsSync(exitSaverPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+      fs.createReadStream(exitSaverPath).pipe(res);
+      return;
+    }
+  }
+
+  // --- Serve Best Free Shopify Apps Stack (2026) Directory ---
+  if (pathname === '/recommended-apps' || pathname === '/recommended-apps/' || pathname === '/best-free-shopify-apps-2026' || pathname === '/best-free-shopify-apps-2026/') {
+    const stackPath = path.join(PUBLIC_DIR, 'free-apps-stack.html');
+    if (fs.existsSync(stackPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' });
+      fs.createReadStream(stackPath).pipe(res);
       return;
     }
   }
