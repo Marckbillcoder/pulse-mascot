@@ -778,6 +778,17 @@
           <span class="control-label">5. Live Storefront Activity</span>
           <div class="event-log" id="event-log"></div>
         </div>
+
+        <div class="control-group" id="share-preview-box" style="border: 1px solid rgba(99, 102, 241, 0.35); border-radius: 12px; padding: 12px; background: rgba(99, 102, 241, 0.08);">
+          <span class="control-label" style="color: #c7d2fe;">6. Share Custom Mascot Bar Link</span>
+          <input type="text" id="share-store-input" placeholder="Your store name (e.g. Aura Studio)" maxlength="48" style="width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: rgba(15,23,42,0.75); color: #f8fafc; font-size: 12.5px; margin-bottom: 8px;" />
+          <input type="text" id="share-link-output" readonly aria-label="Shareable preview URL" style="width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(15,23,42,0.55); color: #94a3b8; font-size: 11.5px; margin-bottom: 8px;" />
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-add" id="share-copy-btn" style="padding: 6px 11px; font-size: 12px; flex: 1;">Copy Preview Link</button>
+            <a id="share-x-link" target="_blank" rel="noopener noreferrer" class="btn" style="padding: 6px 10px; font-size: 12px; text-decoration: none;">Share on X</a>
+            <a id="share-li-link" target="_blank" rel="noopener noreferrer" class="btn" style="padding: 6px 10px; font-size: 12px; text-decoration: none;">LinkedIn</a>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -1577,7 +1588,69 @@
       ['calc-orders', 'calc-aov', 'calc-ship'].forEach((id) => {
         document.getElementById(id)?.addEventListener('input', () => updateAovCalculator(false));
       });
+
+      function buildShareablePreviewUrl() {
+        const rawStore = (document.getElementById('share-store-input')?.value || '').trim();
+        const persona = document.getElementById('select-persona')?.value || 'orb';
+        const t1 = Math.max(1, Number(document.getElementById('input-tier1')?.value) || 50);
+        const t2 = Math.max(t1 + 1, Number(document.getElementById('input-tier2')?.value) || 80);
+        const t3 = Math.max(t2 + 1, Number(document.getElementById('input-tier3')?.value) || 120);
+        const u = new URL('https://pulse-mascot.onrender.com/demo');
+        if (rawStore) u.searchParams.set('store', rawStore);
+        u.searchParams.set('persona', persona);
+        u.searchParams.set('ship', String(t1));
+        u.searchParams.set('t2', String(t2));
+        u.searchParams.set('t3', String(t3));
+        if (activeCalcCurrency && activeCalcCurrency !== '$') u.searchParams.set('cur', activeCalcCurrency);
+        return u.toString();
+      }
+
+      function syncSharePreviewLinks() {
+        const out = document.getElementById('share-link-output');
+        const xLink = document.getElementById('share-x-link');
+        const liLink = document.getElementById('share-li-link');
+        if (!out) return;
+        const shareUrl = buildShareablePreviewUrl();
+        out.value = shareUrl;
+        const storeLabel = (document.getElementById('share-store-input')?.value || '').trim() || 'my Shopify store';
+        const persona = document.getElementById('select-persona')?.value || 'orb';
+        const tweetText = `Built a live ${persona} cart companion & 3-tier free shipping bar preview for ${storeLabel} (zero code, $0 free tier): ${shareUrl}`;
+        if (xLink) xLink.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
+        if (liLink) liLink.href = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`;
+      }
+
+      const initialStoreParam = (new URLSearchParams(window.location.search).get('store') || '').trim();
+      if (initialStoreParam && document.getElementById('share-store-input')) {
+        document.getElementById('share-store-input').value = initialStoreParam.slice(0, 48);
+      }
+
+      ['share-store-input', 'select-persona', 'input-tier1', 'input-tier2', 'input-tier3'].forEach((id) => {
+        const el = document.getElementById(id);
+        el?.addEventListener('input', syncSharePreviewLinks);
+        el?.addEventListener('change', syncSharePreviewLinks);
+      });
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTimeout(syncSharePreviewLinks, 20));
+      });
+      document.getElementById('share-copy-btn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('share-copy-btn');
+        const url = buildShareablePreviewUrl();
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch (_) {
+          const inp = document.getElementById('share-link-output');
+          inp?.select();
+          document.execCommand('copy');
+        }
+        if (btn) {
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = 'Copy Preview Link'; }, 1600);
+        }
+        appendLog('Share Preview', 'Copied custom mascot preview link to clipboard.');
+      });
+
       applyUrlPresetParams();
+      syncSharePreviewLinks();
 
       syncHarnessUI();
       appendLog('Live Demo', 'Ready — add products or pick a store preset above to preview PulseMascot.');
