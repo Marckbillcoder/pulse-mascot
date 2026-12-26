@@ -1030,6 +1030,8 @@
         this.dispatchEvent(new CustomEvent('mascot:milestone_reached', { detail: { tier: 1, reward: status.lastUnlockedReward, discountCode: this.tier1DiscountCode } }));
         this._sendTelemetry('milestone', { label: `${status.lastUnlockedReward} Unlocked`, revenue: this._cartTotalDollars });
         this._firePixelEvent('MascotMilestoneReached', { tier: 1, reward: status.lastUnlockedReward, value: this._cartTotalDollars, currency: 'USD' });
+      } else if (status.isAllUnlocked) {
+        this.celebrate(`All Rewards Unlocked! ${status.lastUnlockedReward} active at checkout! 🎉`, { badge: 'Top Tier VIP', showMeter: true });
       } else if (status.currentTierAchieved > 0 && this._cartTotalDollars >= prevTotal) {
         this.celebrate(`${status.lastUnlockedReward} Active! 🎉 Add ${this.currencySymbol}${this._formatAmount(status.remainingToNext)} for ${status.nextReward}!`, { badge: 'Milestone Active', showMeter: true });
       } else if (actionType === 'add') {
