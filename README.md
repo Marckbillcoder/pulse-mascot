@@ -5,6 +5,11 @@
 
 ![PulseMascot Feature Banner](public/feature-banner-1600x900.jpg)
 
+### Mobile Storefront Previews
+| 3-Tier Progress Bar (Boba) | Exit-Intent Cart Saver (Pet) | 5 Personas (Ghost & Dragon) |
+| :---: | :---: | :---: |
+| ![Mobile 3-tier progress bar](public/mobile-screenshot-1-1600x900.jpg) | ![Mobile exit-intent saver](public/mobile-screenshot-2-1600x900.jpg) | ![Mobile Ghost and Dragon](public/mobile-screenshot-3-1600x900.jpg) |
+
 **PulseMascot** replaces static shipping banners and stacked single-feature apps with one lightweight Online Store 2.0 Theme App Embed (**`19.38 KB` gzipped**, isolated Shadow DOM, **zero Liquid theme edits**).
 
 ## Key Features ($0 Forever Free Tier)
